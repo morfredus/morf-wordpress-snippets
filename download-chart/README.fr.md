@@ -10,7 +10,7 @@ Shortcode `[mf_dl_graph]` : un graphique public des téléchargements d'un logic
 
 ## Ce que fait le snippet
 
-- **Barres** : téléchargements cumulés par version stable (GitHub), de la plus ancienne à la plus récente. Les préversions sont masquées par défaut.
+- **Barres** : téléchargements cumulés par version (GitHub), de la plus ancienne à la plus récente. Les préversions sont comprises par défaut ; masquez-les avec `exclude`.
 - **Trois anneaux** : par type de paquet (`.exe`, `.zip`, `.deb`, `AppImage`), par pays (Flathub), par plateforme (Windows ou Linux, tous canaux confondus).
 - Le bloc entier peut renvoyer vers une page de détail (par exemple votre page [download-stats](../download-stats)).
 - Libellés en français ou en anglais.
@@ -30,7 +30,7 @@ Shortcode `[mf_dl_graph]` : un graphique public des téléchargements d'un logic
 | --- | --- | --- |
 | `lang` | `fr` ou `en` (libellés et format des nombres) | `fr` |
 | `url` | Page ouverte au clic sur le graphique, relative au site. Vide = pas cliquable | `MF_DL_PUBLIC_PAGE` (vide) |
-| `exclude` | Mots séparés par des virgules : les versions dont le nom en contient un sont masquées, ainsi que les fichiers du site qui en contiennent un | `beta,rc,dev` |
+| `exclude` | Mots séparés par des virgules : les versions dont le nom en contient un sont masquées, ainsi que les fichiers du site qui en contiennent un. Exemple : `beta,rc,dev` pour ne garder que les versions stables | vide (tout est affiché) |
 | `title` | Titre du bloc | titre traduit par défaut |
 
 Pour régler le lien une fois pour tout le site, définissez-le avant le snippet, par exemple dans `wp-config.php` :

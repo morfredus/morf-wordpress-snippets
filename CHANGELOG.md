@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-10 - download-chart 1.0.1
+
+- `download-chart` 1.0.1: all versions are counted by default, pre-releases included (`exclude` is now empty; use `exclude="beta,rc,dev"` to keep stable versions only). Version labels are spaced according to their length and never cut by the right edge. The footer says that betas and release candidates are included.
+
 ## 2026-12-10 - download-stats 1.0.0 and download-chart 1.0.0
 
 Two new snippets, extracted from the ones used on morfredus.fr to follow the downloads of a free desktop application.

@@ -10,7 +10,7 @@
 
 ## What it does
 
-- **Bars**: cumulative downloads per stable version (GitHub), from the oldest to the newest. Pre-releases are hidden by default.
+- **Bars**: cumulative downloads per version (GitHub), from the oldest to the newest. Pre-releases are included by default; hide them with `exclude`.
 - **Three donuts**: by package type (`.exe`, `.zip`, `.deb`, `AppImage`), by country (Flathub), by platform (Windows or Linux, all channels together).
 - The whole block can link to a detail page (for example your [download-stats](../download-stats) page).
 - French or English labels.
@@ -30,7 +30,7 @@
 | --- | --- | --- |
 | `lang` | `fr` or `en` (labels and number format) | `fr` |
 | `url` | Page opened when the chart is clicked, relative to the site. Empty = not clickable | `MF_DL_PUBLIC_PAGE` (empty) |
-| `exclude` | Comma-separated words: versions whose name contains one are hidden, and so are site files that contain one | `beta,rc,dev` |
+| `exclude` | Comma-separated words: versions whose name contains one are hidden, and so are site files that contain one. Example: `beta,rc,dev` to keep stable versions only | empty (everything shown) |
 | `title` | Title of the block | translated default |
 
 To set the link once for the whole site, define it before the snippet, for example in `wp-config.php`:

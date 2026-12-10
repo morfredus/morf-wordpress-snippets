@@ -3,7 +3,7 @@
  * Plugin Name: morf Download Chart
  * Plugin URI:  https://github.com/morfredus/morf-wordpress-snippets/tree/main/download-chart
  * Description: Shortcode [mf_dl_graph] : graphique public des téléchargements par version, avec anneaux par type de paquet, pays et plateforme. Nécessite morf Download Stats.
- * Version:     1.0.0
+ * Version:     1.0.1
  * Author:      morfredus
  * Author URI:  https://morfredus.fr
  * License:     GPL-3.0-only
@@ -39,7 +39,7 @@ function mf_gr_t( $lang ) {
 			'zip'      => 'Portable .zip',
 			'deb'      => 'Paquet .deb',
 			'AppImage' => 'AppImage',
-			'foot'     => 'Cumul depuis la publication, versions stables. Données au %s. Les canaux ne mesurent pas la même chose : ordres de grandeur. Estimation basse : les plateformes tierces ne sont pas comptées.',
+			'foot'     => 'Cumul depuis la publication, toutes versions (bêtas et candidates comprises). Données au %s. Les canaux ne mesurent pas la même chose : ordres de grandeur. Estimation basse : les plateformes tierces ne sont pas comptées.',
 		),
 		'en' => array(
 			'title'    => 'Downloads by version',
@@ -52,7 +52,7 @@ function mf_gr_t( $lang ) {
 			'zip'      => 'Portable (.zip)',
 			'deb'      => '.deb package',
 			'AppImage' => 'AppImage',
-			'foot'     => 'Cumulative since release, stable versions. Data as of %s. Channels do not measure the same thing: orders of magnitude. Low estimate: third-party platforms are not counted.',
+			'foot'     => 'Cumulative since release, all versions (betas and release candidates included). Data as of %s. Channels do not measure the same thing: orders of magnitude. Low estimate: third-party platforms are not counted.',
 		),
 	);
 	return $t[ $lang ] ?? $t['fr'];
@@ -104,7 +104,7 @@ add_shortcode(
 		$a          = shortcode_atts(
 			array(
 				'url'     => MF_DL_PUBLIC_PAGE,
-				'exclude' => 'beta,rc,dev',
+				'exclude' => '',
 				'title'   => '',
 				'lang'    => 'fr',
 			),
@@ -174,13 +174,14 @@ add_shortcode(
 			$svg .= '<line x1="' . $ch_l . '" x2="' . ( $ch_w - 8 ) . '" y1="' . round( $y, 1 ) . '" y2="' . round( $y, 1 ) . '" stroke="currentColor" stroke-opacity=".12"/>'
 				. '<text x="' . ( $ch_l - 8 ) . '" y="' . round( $y + 4, 1 ) . '" text-anchor="end" font-size="12" fill="currentColor" fill-opacity=".6">' . mf_gr_n( $top * $i / 4, $lang ) . '</text>';
 		}
-		$step = max( 1, (int) ceil( $n / 12 ) );
-		$i    = 0;
+		$maxlen = max( array_map( 'strlen', array_keys( $ver ) ) );
+		$step   = max( 1, (int) ceil( $maxlen * 7.5 / $bw ) );   // une étiquette sur $step, selon sa longueur (versions bêta plus longues)
+		$i      = 0;
 		foreach ( $ver as $tag => $v ) {
 			$h    = $v ? max( 2, $ph * $v / $top ) : 0;
 			$x    = $ch_l + $i * $bw + $bw * 0.2;
 			$svg .= '<rect x="' . round( $x, 1 ) . '" y="' . round( $ch_t + $ph - $h, 1 ) . '" width="' . round( $bw * 0.6, 1 ) . '" height="' . round( $h, 1 ) . '" rx="2" fill="#4e79a7"><title>' . esc_html( $tag ) . ' : ' . mf_gr_n( $v, $lang ) . '</title></rect>';
-			if ( 0 === $i % $step || $n - 1 === $i ) {
+			if ( 0 === $i % $step && $x + $maxlen * 7.5 / 2 <= $ch_w - 4 ) {   // étiquette espacée, jamais coupée par le bord droit
 				$svg .= '<text x="' . round( $x + $bw * 0.3, 1 ) . '" y="' . ( $ch_h - 12 ) . '" text-anchor="middle" font-size="12" fill="currentColor" fill-opacity=".6">' . esc_html( $tag ) . '</text>';
 			}
 			$i++;
