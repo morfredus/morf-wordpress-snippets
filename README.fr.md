@@ -16,6 +16,8 @@ Chaque snippet a son dossier et son propre README. La plupart tiennent dans un s
 | [`code-copy-button`](code-copy-button) | Habille les blocs de code et ajoute un bouton « Copier ». | - |
 | [`webp-conversion`](webp-conversion) | Convertit les JPEG/PNG téléversés en WebP, avec contrôles de sécurité. Original conservé par défaut. | *Performance WordPress : Convertir automatiquement ses images en WebP (sans plugin)* |
 | [`wordpress-cleanup`](wordpress-cleanup) | Retire les métadonnées inutiles exposées par WordPress, masque la liste des utilisateurs aux visiteurs. | - |
+| [`download-stats`](download-stats) | Shortcode `[mf_dl_stats]` : statistiques de téléchargement d'un logiciel depuis les journaux de votre serveur, les releases GitHub, Flathub et le Microsoft Store, sur une seule page, avec résumé hebdomadaire par e-mail et export CSV. | - |
+| [`download-chart`](download-chart) | Shortcode `[mf_dl_graph]` : graphique public des téléchargements par version, avec anneaux par paquet, pays et plateforme. Nécessite `download-stats`. | - |
 
 ## Installer un snippet
 

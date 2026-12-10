@@ -16,6 +16,8 @@ Each snippet lives in its own folder, with its own README. Most are a single PHP
 | [`code-copy-button`](code-copy-button) | Styles code blocks and adds a "Copy" button. | - |
 | [`webp-conversion`](webp-conversion) | Converts uploaded JPEG/PNG images to WebP, with safety checks. Original kept by default. | *Performance WordPress : Convertir automatiquement ses images en WebP (sans plugin)* |
 | [`wordpress-cleanup`](wordpress-cleanup) | Removes useless metadata exposed by WordPress, hides the user list from anonymous visitors. | - |
+| [`download-stats`](download-stats) | `[mf_dl_stats]` shortcode: download statistics of a piece of software from your server logs, GitHub releases, Flathub and the Microsoft Store, on one page, with a weekly e-mail summary and CSV export. | - |
+| [`download-chart`](download-chart) | `[mf_dl_graph]` shortcode: public chart of downloads per version with donuts by package, country and platform. Needs `download-stats`. | - |
 
 ## Installing a snippet
 

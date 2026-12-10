@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-10 - download-stats 1.0.0 and download-chart 1.0.0
+
+Two new snippets, extracted from the ones used on morfredus.fr to follow the downloads of a free desktop application.
+
+- `download-stats` 1.0.0: `[mf_dl_stats]` shortcode. Downloads from the server logs (robots dropped, one count per visitor, file and day), GitHub releases (daily readings, so cumulative counters become "new downloads"), Flathub and the Microsoft Store, with a 7-day overview, an administrator-only origin table, CSV export, e-mail summary (weekly and on demand) and a warning before the Microsoft secret expires.
+- `download-chart` 1.0.0: `[mf_dl_graph]` shortcode. Public SVG chart of downloads per stable version and three donuts (package type, country, platform), French or English. Needs `download-stats`.
+- Published settings are anonymised: every source is off until its setting is filled, the Microsoft credentials only live in `wp-config.php`, and no address, identifier or path of the original site remains.
+- Differences with the site versions: the expiry warning of the Microsoft secret needs `MF_MS_SECRET_EXPIRES` (no built-in date), the e-mail link to the page is omitted when `MF_DL_PAGE` is empty, and the glob of the log files is protected against a failure.
+
 ## 2026-11-04 - piwigo-gallery 1.4.0
 
 - New setting `MORF_PIWIGO_CAMERA_FROM_FILENAME` (`true` or `false`) in the settings block: turns the camera-model fallback on the file name on or off. On by default, so behaviour is unchanged. A line removed from the file counts as `true`.
