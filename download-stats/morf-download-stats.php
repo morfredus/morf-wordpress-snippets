@@ -18,25 +18,25 @@
  * Shortcode : [mf_dl_stats] (réservé aux administrateurs) ou [mf_dl_stats public="1"] (visible de tous).
  */
 
-if (!defined('ABSPATH')) {
-    exit;
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
 }
 
 // ================= Configuration =================
 // Chaque valeur peut être redéfinie dans wp-config.php (define) avant ce snippet ; sinon la valeur par défaut ci-dessous s'applique.
 // Une valeur vide ('') désactive la source correspondante : tout est vide par défaut, renseignez ce qui vous sert.
-defined('MF_DL_NAME')    || define('MF_DL_NAME', 'Mon logiciel');                 // nom du logiciel (titres, e-mails)
-defined('MF_DL_LOGS')    || define('MF_DL_LOGS', '');                             // journaux Apache (glob), par exemple '/home/utilisateur/logs/votre-site.fr*' ; format « combined », .gz accepté
-defined('MF_DL_PATH')    || define('MF_DL_PATH', '/telechargements/');            // dossier du site qui héberge les fichiers
-defined('MF_DL_EXT')     || define('MF_DL_EXT', 'exe');                           // extension comptée dans les journaux (une seule)
-defined('MF_DL_GITHUB')  || define('MF_DL_GITHUB', '');                           // dépôt GitHub « propriétaire/nom »
-defined('MF_DL_FLATHUB') || define('MF_DL_FLATHUB', '');                          // identifiant de l'application sur Flathub (par exemple 'org.exemple.MonLogiciel')
-defined('MF_DL_STORE')   || define('MF_DL_STORE', '');                            // identifiant Microsoft Store (+ MF_MS_TENANT, MF_MS_CLIENT_ID, MF_MS_SECRET dans wp-config.php)
-defined('MF_DL_PAGE')    || define('MF_DL_PAGE', '');                             // page qui porte le shortcode (lien du résumé e-mail), par exemple '/stats-telechargements/'
+defined( 'MF_DL_NAME' ) || define( 'MF_DL_NAME', 'Mon logiciel' );                 // nom du logiciel (titres, e-mails)
+defined( 'MF_DL_LOGS' ) || define( 'MF_DL_LOGS', '' );                             // journaux Apache (glob), par exemple '/home/utilisateur/logs/votre-site.fr*' ; format « combined », .gz accepté
+defined( 'MF_DL_PATH' ) || define( 'MF_DL_PATH', '/telechargements/' );            // dossier du site qui héberge les fichiers
+defined( 'MF_DL_EXT' ) || define( 'MF_DL_EXT', 'exe' );                           // extension comptée dans les journaux (une seule)
+defined( 'MF_DL_GITHUB' ) || define( 'MF_DL_GITHUB', '' );                           // dépôt GitHub « propriétaire/nom »
+defined( 'MF_DL_FLATHUB' ) || define( 'MF_DL_FLATHUB', '' );                          // identifiant de l'application sur Flathub (par exemple 'org.exemple.MonLogiciel')
+defined( 'MF_DL_STORE' ) || define( 'MF_DL_STORE', '' );                            // identifiant Microsoft Store (+ MF_MS_TENANT, MF_MS_CLIENT_ID, MF_MS_SECRET dans wp-config.php)
+defined( 'MF_DL_PAGE' ) || define( 'MF_DL_PAGE', '' );                             // page qui porte le shortcode (lien du résumé e-mail), par exemple '/stats-telechargements/'
 
 // Domaine du site (sert à repérer les référents internes et à nommer la carte du site).
 function mf_dl_host() {
-    return preg_replace('/^www\./', '', strtolower((string) wp_parse_url(home_url(), PHP_URL_HOST)));
+	return preg_replace( '/^www\./', '', strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ) );
 }
 
 // ================= Collecte =================
@@ -44,122 +44,179 @@ function mf_dl_host() {
 // ---- Site : journaux Apache (format combined) de l'hébergeur ----
 
 // Ligne de journal -> [ip, jour Y-m-d, fichier, référent|null, user-agent|null], ou null si ce n'est pas un téléchargement réussi d'un fichier de MF_DL_PATH.
-function mf_dl_parse_line($l) {
-    static $re;
-    $re = $re ?: '#(\S+) \S+ \S+ \[(\d\d/\w{3}/\d{4}):[^\]]*\] "GET ' . preg_quote(MF_DL_PATH, '#') . '([^ ?"]+\.' . preg_quote(MF_DL_EXT, '#') . ')[^"]*" (?:200|206) \S+(?: "([^"]*)" "([^"]*)")?#';
-    if (!preg_match($re, $l, $m)) return null;
-    return [$m[1], date('Y-m-d', strtotime(str_replace('/', ' ', $m[2]))), $m[3], $m[4] ?? null, $m[5] ?? null];
+function mf_dl_parse_line( $l ) {
+	static $re;
+	$re = $re ? $re : '#(\S+) \S+ \S+ \[(\d\d/\w{3}/\d{4}):[^\]]*\] "GET ' . preg_quote( MF_DL_PATH, '#' ) . '([^ ?"]+\.' . preg_quote( MF_DL_EXT, '#' ) . ')[^"]*" (?:200|206) \S+(?: "([^"]*)" "([^"]*)")?#';
+	if ( ! preg_match( $re, $l, $m ) ) {
+		return null;
+	}
+	return array( $m[1], gmdate( 'Y-m-d', strtotime( str_replace( '/', ' ', $m[2] ) ) ), $m[3], $m[4] ?? null, $m[5] ?? null );
 }
 
 // Référent -> libellé agrégé (domaine ; chemin conservé pour le site lui-même), sans paramètres ni identifiant.
-function mf_dl_ref($ref) {
-    $u = ($ref === null || $ref === '' || $ref === '-') ? [] : (array) wp_parse_url($ref);
-    $h = preg_replace('/^www\./', '', strtolower($u['host'] ?? ''));
-    if ($h === '') return 'Accès direct ou inconnu';
-    return $h === mf_dl_host() ? substr($h . rtrim($u['path'] ?? '', '/'), 0, 80) : $h;
+function mf_dl_ref( $ref ) {
+	$u = ( null === $ref || '' === $ref || '-' === $ref ) ? array() : (array) wp_parse_url( $ref );
+	$h = preg_replace( '/^www\./', '', strtolower( $u['host'] ?? '' ) );
+	if ( '' === $h ) {
+		return 'Accès direct ou inconnu';
+	}
+	return mf_dl_host() === $h ? substr( $h . rtrim( $u['path'] ?? '', '/' ), 0, 80 ) : $h;
 }
 
 // Téléchargements du site : robots écartés (user-agent), un seul comptage par IP + fichier + jour (reprises 206 comprises).
 // L'IP ne sert qu'à dédoublonner : elle n'est ni stockée ni affichée.
 function mf_dl_site() {
-    if (MF_DL_LOGS === '') return null;
-    $c = get_transient('mf_dl_site2');
-    if ($c !== false) return $c;
-    $bot = '/bot|crawl|spider|slurp|bing|yandex|baidu|duckduck|semrush|ahrefs|mj12|petalbot|bytespider|facebookexternalhit|preview|monitor|uptime|python-requests|python-urllib|go-http-client|libwww|scrapy|headless|java\//i';
-    $d = [];
-    $r = [];
-    $seen = [];
-    $meta = ['raw' => 0, 'bots' => 0, 'dups' => 0];
-    foreach ((array) glob(MF_DL_LOGS) as $f) {
-        if (!($h = gzopen($f, 'r'))) continue;        // lit .gz et fichiers texte
-        while (($l = gzgets($h)) !== false) {
-            if (!($p = mf_dl_parse_line($l))) continue;
-            [$ip, $day, $file, $ref, $ua] = $p;
-            $meta['raw']++;
-            if ($ua !== null && ($ua === '' || $ua === '-' || preg_match($bot, $ua))) { $meta['bots']++; continue; }
-            if (isset($seen[$ip . '|' . $file . '|' . $day])) { $meta['dups']++; continue; }
-            $seen[$ip . '|' . $file . '|' . $day] = 1;
-            $d[$day][$file] = ($d[$day][$file] ?? 0) + 1;
-            $lab = mf_dl_ref($ref);
-            $r[$day][$lab][$file] = ($r[$day][$lab][$file] ?? 0) + 1;
-        }
-        gzclose($h);
-    }
-    krsort($d);
-    $c = ['t' => time(), 'd' => $d, 'r' => $r, 'meta' => $meta];
-    set_transient('mf_dl_site2', $c, HOUR_IN_SECONDS);
-    return $c;
+	if ( MF_DL_LOGS === '' ) {
+		return null;
+	}
+	$c = get_transient( 'mf_dl_site2' );
+	if ( false !== $c ) {
+		return $c;
+	}
+	$bot  = '/bot|crawl|spider|slurp|bing|yandex|baidu|duckduck|semrush|ahrefs|mj12|petalbot|bytespider|facebookexternalhit|preview|monitor|uptime|python-requests|python-urllib|go-http-client|libwww|scrapy|headless|java\//i';
+	$d    = array();
+	$r    = array();
+	$seen = array();
+	$meta = array(
+		'raw'  => 0,
+		'bots' => 0,
+		'dups' => 0,
+	);
+	foreach ( (array) glob( MF_DL_LOGS ) as $f ) {
+		if ( ! ( $h = gzopen( $f, 'r' ) ) ) {
+			continue;        // lit .gz et fichiers texte
+		}
+		while ( ( $l = gzgets( $h ) ) !== false ) {
+			if ( ! ( $p = mf_dl_parse_line( $l ) ) ) {
+				continue;
+			}
+			[$ip, $day, $file, $ref, $ua] = $p;
+			++$meta['raw'];
+			if ( null !== $ua && ( '' === $ua || '-' === $ua || preg_match( $bot, $ua ) ) ) {
+				++$meta['bots'];
+				continue; }
+			if ( isset( $seen[ $ip . '|' . $file . '|' . $day ] ) ) {
+				++$meta['dups'];
+				continue; }
+			$seen[ $ip . '|' . $file . '|' . $day ] = 1;
+			$d[ $day ][ $file ]                     = ( $d[ $day ][ $file ] ?? 0 ) + 1;
+			$lab                                    = mf_dl_ref( $ref );
+			$r[ $day ][ $lab ][ $file ]             = ( $r[ $day ][ $lab ][ $file ] ?? 0 ) + 1;
+		}
+		gzclose( $h );
+	}
+	krsort( $d );
+	$c = array(
+		't'    => time(),
+		'd'    => $d,
+		'r'    => $r,
+		'meta' => $meta,
+	);
+	set_transient( 'mf_dl_site2', $c, HOUR_IN_SECONDS );
+	return $c;
 }
 
 // ---- GitHub : compteurs cumulés des paquets installables, par version ----
-// Chaque collecte réussie ajoute un relevé du jour dans l'option mf_dl_github_hist : l'écart entre deux relevés
+// Chaque collecte réussie ajoute un relevé du jour dans l'option mf_dl_github_hist : l'écart entre deux relevés.
 // donne les nouveaux téléchargements (GitHub ne fournit que des compteurs cumulés).
 // ponytail: une seule page de 100 releases ; passer à la pagination si le dépôt dépasse 100 releases.
 function mf_dl_github() {
-    if (MF_DL_GITHUB === '') return null;
-    $c = get_transient('mf_dl_gh');
-    if ($c !== false) return $c;
-    $res = wp_remote_get('https://api.github.com/repos/' . MF_DL_GITHUB . '/releases?per_page=100',
-        ['timeout' => 15, 'headers' => ['User-Agent' => mf_dl_host(), 'Accept' => 'application/vnd.github+json']]);
-    if (is_wp_error($res) || wp_remote_retrieve_response_code($res) !== 200) return null;   // échec : rien en cache
-    $rows = [];
-    foreach ((array) json_decode(wp_remote_retrieve_body($res), true) as $rel) {
-        foreach ($rel['assets'] ?? [] as $as) {
-            // ni .asc, ni .zsync, ni SHA256SUMS, ni PDF : seulement les paquets installables
-            if (preg_match('/\.(exe|zip|deb|AppImage)$/', $as['name'], $m)) {
-                $rows[$rel['tag_name']][$m[1]] = ($rows[$rel['tag_name']][$m[1]] ?? 0) + (int) $as['download_count'];
-            }
-        }
-    }
-    $c = ['t' => time(), 'rows' => $rows];
-    set_transient('mf_dl_gh', $c, HOUR_IN_SECONDS);
-    $hist = get_option('mf_dl_github_hist', []);
-    $hist[wp_date('Y-m-d')] = $rows;            // un relevé par jour (le dernier du jour l'emporte)
-    ksort($hist);
-    update_option('mf_dl_github_hist', array_slice($hist, -400, null, true), false);   // 400 jours max
-    return $c;
+	if ( MF_DL_GITHUB === '' ) {
+		return null;
+	}
+	$c = get_transient( 'mf_dl_gh' );
+	if ( false !== $c ) {
+		return $c;
+	}
+	$res = wp_remote_get(
+		'https://api.github.com/repos/' . MF_DL_GITHUB . '/releases?per_page=100',
+		array(
+			'timeout' => 15,
+			'headers' => array(
+				'User-Agent' => mf_dl_host(),
+				'Accept'     => 'application/vnd.github+json',
+			),
+		)
+	);
+	if ( is_wp_error( $res ) || wp_remote_retrieve_response_code( $res ) !== 200 ) {
+		return null;   // échec : rien en cache
+	}
+	$rows = array();
+	foreach ( (array) json_decode( wp_remote_retrieve_body( $res ), true ) as $rel ) {
+		foreach ( $rel['assets'] ?? array() as $as ) {
+			// ni .asc, ni .zsync, ni SHA256SUMS, ni PDF : seulement les paquets installables.
+			if ( preg_match( '/\.(exe|zip|deb|AppImage)$/', $as['name'], $m ) ) {
+				$rows[ $rel['tag_name'] ][ $m[1] ] = ( $rows[ $rel['tag_name'] ][ $m[1] ] ?? 0 ) + (int) $as['download_count'];
+			}
+		}
+	}
+	$c = array(
+		't'    => time(),
+		'rows' => $rows,
+	);
+	set_transient( 'mf_dl_gh', $c, HOUR_IN_SECONDS );
+	$hist                       = get_option( 'mf_dl_github_hist', array() );
+	$hist[ wp_date( 'Y-m-d' ) ] = $rows;            // un relevé par jour (le dernier du jour l'emporte)
+	ksort( $hist );
+	update_option( 'mf_dl_github_hist', array_slice( $hist, -400, null, true ), false );   // 400 jours max
+	return $c;
 }
 
 // Nouveaux téléchargements GitHub = écart entre deux relevés consécutifs (attribué à la date du relevé le plus récent).
 // Retourne [par période [période => [ext => n]], par version [tag => n]].
-function mf_dl_gh_deltas($hist, $skip, $min, $month) {
-    ksort($hist);
-    $byk = [];
-    $bytag = [];
-    $prev = null;
-    foreach ($hist as $d => $rows) {
-        if ($prev !== null && (!$min || $d >= $min)) {
-            foreach ($rows as $tag => $exts) {
-                if ($skip($tag)) continue;
-                foreach ($exts as $ext => $n) {
-                    $delta = max(0, $n - ($prev[$tag][$ext] ?? 0));   // version absente du relevé précédent : tout est nouveau
-                    $k = $month ? substr($d, 0, 7) : $d;
-                    $byk[$k][$ext] = ($byk[$k][$ext] ?? 0) + $delta;
-                    $bytag[$tag] = ($bytag[$tag] ?? 0) + $delta;
-                }
-            }
-        }
-        $prev = $rows;
-    }
-    krsort($byk);
-    arsort($bytag);
-    return [$byk, $bytag];
+function mf_dl_gh_deltas( $hist, $skip, $min, $month ) {
+	ksort( $hist );
+	$byk   = array();
+	$bytag = array();
+	$prev  = null;
+	foreach ( $hist as $d => $rows ) {
+		if ( null !== $prev && ( ! $min || $d >= $min ) ) {
+			foreach ( $rows as $tag => $exts ) {
+				if ( $skip( $tag ) ) {
+					continue;
+				}
+				foreach ( $exts as $ext => $n ) {
+					$delta             = max( 0, $n - ( $prev[ $tag ][ $ext ] ?? 0 ) );   // version absente du relevé précédent : tout est nouveau
+					$k                 = $month ? substr( $d, 0, 7 ) : $d;
+					$byk[ $k ][ $ext ] = ( $byk[ $k ][ $ext ] ?? 0 ) + $delta;
+					$bytag[ $tag ]     = ( $bytag[ $tag ] ?? 0 ) + $delta;
+				}
+			}
+		}
+		$prev = $rows;
+	}
+	krsort( $byk );
+	arsort( $bytag );
+	return array( $byk, $bytag );
 }
 
 // ---- Flathub : installations par jour (et par pays) ----
 function mf_dl_flathub() {
-    if (MF_DL_FLATHUB === '') return null;
-    $c = get_transient('mf_dl_fh');
-    if ($c !== false) return $c;
-    $res = wp_remote_get('https://flathub.org/api/v2/stats/' . rawurlencode(MF_DL_FLATHUB), ['timeout' => 15]);
-    if (is_wp_error($res) || wp_remote_retrieve_response_code($res) !== 200) return null;
-    $j = json_decode(wp_remote_retrieve_body($res), true);
-    if (!isset($j['installs_per_day'])) return null;
-    ksort($j['installs_per_day']);
-    // distributions volontairement ignorées
-    $c = ['t' => time(), 'total' => (int) ($j['installs_total'] ?? 0), 'days' => $j['installs_per_day'], 'countries' => $j['installs_per_country'] ?? []];
-    set_transient('mf_dl_fh', $c, HOUR_IN_SECONDS);
-    return $c;
+	if ( MF_DL_FLATHUB === '' ) {
+		return null;
+	}
+	$c = get_transient( 'mf_dl_fh' );
+	if ( false !== $c ) {
+		return $c;
+	}
+	$res = wp_remote_get( 'https://flathub.org/api/v2/stats/' . rawurlencode( MF_DL_FLATHUB ), array( 'timeout' => 15 ) );
+	if ( is_wp_error( $res ) || wp_remote_retrieve_response_code( $res ) !== 200 ) {
+		return null;
+	}
+	$j = json_decode( wp_remote_retrieve_body( $res ), true );
+	if ( ! isset( $j['installs_per_day'] ) ) {
+		return null;
+	}
+	ksort( $j['installs_per_day'] );
+	// distributions volontairement ignorées.
+	$c = array(
+		't'         => time(),
+		'total'     => (int) ( $j['installs_total'] ?? 0 ),
+		'days'      => $j['installs_per_day'],
+		'countries' => $j['installs_per_country'] ?? array(),
+	);
+	set_transient( 'mf_dl_fh', $c, HOUR_IN_SECONDS );
+	return $c;
 }
 
 // ---- Microsoft Store : acquisitions par jour (API analytics de l'Espace partenaires, 12 derniers mois) ----
@@ -167,170 +224,310 @@ function mf_dl_flathub() {
 // Option : MF_MS_SECRET_EXPIRES ('AAAA-MM-JJ') pour être prévenu 30 jours avant l'expiration du secret.
 // ponytail: une seule page de résultats (top=10000, largement assez pour 365 jours) ; pas de pagination.
 function mf_dl_msstore() {
-    if (MF_DL_STORE === '' || !defined('MF_MS_TENANT') || !defined('MF_MS_CLIENT_ID') || !defined('MF_MS_SECRET')) return 'config';
-    $c = get_transient('mf_dl_ms');
-    if ($c !== false) return $c;
-    $tok = wp_remote_post('https://login.microsoftonline.com/' . rawurlencode(MF_MS_TENANT) . '/oauth2/token', ['timeout' => 15, 'body' => [
-        'grant_type' => 'client_credentials', 'client_id' => MF_MS_CLIENT_ID, 'client_secret' => MF_MS_SECRET,
-        'resource' => 'https://manage.devcenter.microsoft.com']]);
-    if (is_wp_error($tok)) { $GLOBALS['mf_dl_ms_err'] = 'jeton : ' . $tok->get_error_message(); return null; }
-    $tj = json_decode(wp_remote_retrieve_body($tok), true);
-    if (wp_remote_retrieve_response_code($tok) !== 200 || empty($tj['access_token'])) {
-        $GLOBALS['mf_dl_ms_err'] = 'jeton HTTP ' . wp_remote_retrieve_response_code($tok) . ' : ' . substr($tj['error_description'] ?? '', 0, 250);
-        return null;
-    }
-    $at = $tj['access_token'];
-    $res = wp_remote_get(add_query_arg(['applicationId' => MF_DL_STORE, 'startDate' => date('m/d/Y', strtotime('-365 days')),
-        'endDate' => date('m/d/Y'), 'aggregationLevel' => 'day', 'top' => 10000], 'https://manage.devcenter.microsoft.com/v1.0/my/analytics/appacquisitions'),
-        ['timeout' => 20, 'headers' => ['Authorization' => 'Bearer ' . $at]]);
-    if (is_wp_error($res)) { $GLOBALS['mf_dl_ms_err'] = 'API : ' . $res->get_error_message(); return null; }
-    if (wp_remote_retrieve_response_code($res) !== 200) {
-        $GLOBALS['mf_dl_ms_err'] = 'API HTTP ' . wp_remote_retrieve_response_code($res) . ' : ' . substr(wp_strip_all_tags(wp_remote_retrieve_body($res)), 0, 250);
-        return null;
-    }
-    $days = [];
-    foreach (json_decode(wp_remote_retrieve_body($res), true)['Value'] ?? [] as $row) {
-        $d = substr($row['date'] ?? '', 0, 10);
-        if ($d) $days[$d] = ($days[$d] ?? 0) + (int) ($row['acquisitionQuantity'] ?? 0);
-    }
-    ksort($days);
-    $c = ['t' => time(), 'days' => $days];
-    set_transient('mf_dl_ms', $c, HOUR_IN_SECONDS);
-    return $c;
+	if ( MF_DL_STORE === '' || ! defined( 'MF_MS_TENANT' ) || ! defined( 'MF_MS_CLIENT_ID' ) || ! defined( 'MF_MS_SECRET' ) ) {
+		return 'config';
+	}
+	$c = get_transient( 'mf_dl_ms' );
+	if ( false !== $c ) {
+		return $c;
+	}
+	$tok = wp_remote_post(
+		'https://login.microsoftonline.com/' . rawurlencode( MF_MS_TENANT ) . '/oauth2/token',
+		array(
+			'timeout' => 15,
+			'body'    => array(
+				'grant_type'    => 'client_credentials',
+				'client_id'     => MF_MS_CLIENT_ID,
+				'client_secret' => MF_MS_SECRET,
+				'resource'      => 'https://manage.devcenter.microsoft.com',
+			),
+		)
+	);
+	if ( is_wp_error( $tok ) ) {
+		$GLOBALS['mf_dl_ms_err'] = 'jeton : ' . $tok->get_error_message();
+		return null; }
+	$tj = json_decode( wp_remote_retrieve_body( $tok ), true );
+	if ( wp_remote_retrieve_response_code( $tok ) !== 200 || empty( $tj['access_token'] ) ) {
+		$GLOBALS['mf_dl_ms_err'] = 'jeton HTTP ' . wp_remote_retrieve_response_code( $tok ) . ' : ' . substr( $tj['error_description'] ?? '', 0, 250 );
+		return null;
+	}
+	$at  = $tj['access_token'];
+	$res = wp_remote_get(
+		add_query_arg(
+			array(
+				'applicationId'    => MF_DL_STORE,
+				'startDate'        => gmdate( 'm/d/Y', strtotime( '-365 days' ) ),
+				'endDate'          => gmdate( 'm/d/Y' ),
+				'aggregationLevel' => 'day',
+				'top'              => 10000,
+			),
+			'https://manage.devcenter.microsoft.com/v1.0/my/analytics/appacquisitions'
+		),
+		array(
+			'timeout' => 20,
+			'headers' => array( 'Authorization' => 'Bearer ' . $at ),
+		)
+	);
+	if ( is_wp_error( $res ) ) {
+		$GLOBALS['mf_dl_ms_err'] = 'API : ' . $res->get_error_message();
+		return null; }
+	if ( wp_remote_retrieve_response_code( $res ) !== 200 ) {
+		$GLOBALS['mf_dl_ms_err'] = 'API HTTP ' . wp_remote_retrieve_response_code( $res ) . ' : ' . substr( wp_strip_all_tags( wp_remote_retrieve_body( $res ) ), 0, 250 );
+		return null;
+	}
+	$days = array();
+	foreach ( json_decode( wp_remote_retrieve_body( $res ), true )['Value'] ?? array() as $row ) {
+		$d = substr( $row['date'] ?? '', 0, 10 );
+		if ( $d ) {
+			$days[ $d ] = ( $days[ $d ] ?? 0 ) + (int) ( $row['acquisitionQuantity'] ?? 0 );
+		}
+	}
+	ksort( $days );
+	$c = array(
+		't'    => time(),
+		'days' => $days,
+	);
+	set_transient( 'mf_dl_ms', $c, HOUR_IN_SECONDS );
+	return $c;
 }
 
 // Alerte si le secret client Microsoft expire dans moins de 30 jours (ou a expiré). Sans MF_MS_SECRET_EXPIRES, pas d'alerte.
 function mf_dl_secret_warning() {
-    if (MF_DL_STORE === '' || !defined('MF_MS_SECRET') || !defined('MF_MS_SECRET_EXPIRES')) return '';
-    $exp = MF_MS_SECRET_EXPIRES;
-    $left = (int) floor((strtotime($exp) - time()) / DAY_IN_SECONDS);
-    if ($left > 30) return '';
-    return ($left < 0 ? 'Le secret client Microsoft a expiré le ' . $exp : 'Le secret client Microsoft expire le ' . $exp . ' (dans ' . max(0, $left) . ' jours)')
-        . ' : créer un nouveau secret dans Entra (Certificats et secrets) et remplacer MF_MS_SECRET dans wp-config.php.';
+	if ( MF_DL_STORE === '' || ! defined( 'MF_MS_SECRET' ) || ! defined( 'MF_MS_SECRET_EXPIRES' ) ) {
+		return '';
+	}
+	$exp  = MF_MS_SECRET_EXPIRES;
+	$left = (int) floor( ( strtotime( $exp ) - time() ) / DAY_IN_SECONDS );
+	if ( $left > 30 ) {
+		return '';
+	}
+	return ( $left < 0 ? 'Le secret client Microsoft a expiré le ' . $exp : 'Le secret client Microsoft expire le ' . $exp . ' (dans ' . max( 0, $left ) . ' jours)' )
+		. ' : créer un nouveau secret dans Entra (Certificats et secrets) et remplacer MF_MS_SECRET dans wp-config.php.';
 }
 
 // ================= Séries, tendances, résumé =================
 
 // Séries quotidiennes [date => nombre] par canal ; $skip masque des fichiers ou des versions.
-function mf_dl_series($skip = null) {
-    $skip = $skip ?: function () { return false; };
-    $s = ['site' => [], 'github' => [], 'flathub' => [], 'store' => []];
-    foreach ((mf_dl_site()['d'] ?? []) as $d => $files) {
-        foreach ($files as $name => $n) if (!$skip($name)) $s['site'][$d] = ($s['site'][$d] ?? 0) + $n;
-    }
-    if (mf_dl_github()) {
-        foreach (mf_dl_gh_deltas(get_option('mf_dl_github_hist', []), $skip, '', false)[0] as $d => $exts) $s['github'][$d] = array_sum($exts);
-    }
-    if ($f = mf_dl_flathub()) $s['flathub'] = $f['days'];
-    $m = mf_dl_msstore();
-    if (is_array($m)) $s['store'] = $m['days'];
-    return $s;
+function mf_dl_series( $skip = null ) {
+	$skip = $skip ? $skip : function () {
+		return false;
+	};
+	$s    = array(
+		'site'    => array(),
+		'github'  => array(),
+		'flathub' => array(),
+		'store'   => array(),
+	);
+	foreach ( ( mf_dl_site()['d'] ?? array() ) as $d => $files ) {
+		foreach ( $files as $name => $n ) {
+			if ( ! $skip( $name ) ) {
+				$s['site'][ $d ] = ( $s['site'][ $d ] ?? 0 ) + $n;
+			}
+		}
+	}
+	if ( mf_dl_github() ) {
+		foreach ( mf_dl_gh_deltas( get_option( 'mf_dl_github_hist', array() ), $skip, '', false )[0] as $d => $exts ) {
+			$s['github'][ $d ] = array_sum( $exts );
+		}
+	}
+	if ( $f = mf_dl_flathub() ) {
+		$s['flathub'] = $f['days'];
+	}
+	$m = mf_dl_msstore();
+	if ( is_array( $m ) ) {
+		$s['store'] = $m['days'];
+	}
+	return $s;
 }
 
 // Somme des $n jours qui se terminent à $end (inclus).
-function mf_dl_window($ser, $end, $n) {
-    $t = 0;
-    for ($i = 0; $i < $n; $i++) $t += $ser[date('Y-m-d', strtotime($end . ' -' . $i . ' day'))] ?? 0;
-    return $t;
+function mf_dl_window( $ser, $end, $n ) {
+	$t = 0;
+	for ( $i = 0; $i < $n; $i++ ) {
+		$t += $ser[ gmdate( 'Y-m-d', strtotime( $end . ' -' . $i . ' day' ) ) ] ?? 0;
+	}
+	return $t;
 }
 
-function mf_dl_trend_txt($last, $prev) {
-    if ($last === 0 && $prev === 0) return 'aucun mouvement';
-    if ($prev === 0) return '▲ nouveau';
-    $p = (int) round(($last - $prev) * 100 / $prev);
-    return ($p > 0 ? '▲ +' . $p . ' %' : ($p < 0 ? '▼ ' . $p . ' %' : '= stable')) . ' vs 7 j précédents';
+function mf_dl_trend_txt( $last, $prev ) {
+	if ( 0 === $last && 0 === $prev ) {
+		return 'aucun mouvement';
+	}
+	if ( 0 === $prev ) {
+		return '▲ nouveau';
+	}
+	$p = (int) round( ( $last - $prev ) * 100 / $prev );
+	return ( $p > 0 ? '▲ +' . $p . ' %' : ( $p < 0 ? '▼ ' . $p . ' %' : '= stable' ) ) . ' vs 7 j précédents';
 }
 
 // 7 derniers jours par canal et comparaison avec les 7 jours précédents.
 // Flathub et Microsoft Store ont quelques jours de retard : la fenêtre se termine à leur dernier jour connu.
-function mf_dl_overview($skip = null, $only = ['site', 'github', 'flathub', 'store']) {
-    $ser = mf_dl_series($skip);
-    $today = wp_date('Y-m-d');
-    $lab = ['site' => 'Site ' . mf_dl_host(), 'github' => 'GitHub (nouveaux)', 'flathub' => 'Flathub', 'store' => 'Microsoft Store'];
-    $ok = ['site' => MF_DL_LOGS !== '', 'github' => MF_DL_GITHUB !== '' && count(get_option('mf_dl_github_hist', [])) >= 2, 'flathub' => !empty($ser['flathub']), 'store' => !empty($ser['store'])];
-    $rows = [];
-    foreach ($lab as $k => $label) {
-        if (!in_array($k, $only, true) || !$ok[$k]) continue;
-        $end = ($k === 'flathub' || $k === 'store') ? array_key_last($ser[$k]) : $today;
-        $last = mf_dl_window($ser[$k], $end, 7);
-        $prev = mf_dl_window($ser[$k], date('Y-m-d', strtotime($end . ' -7 day')), 7);
-        $rows[] = ['label' => $label, 'last' => $last, 'prev' => $prev, 'end' => $end, 'trend' => mf_dl_trend_txt($last, $prev)];
-    }
-    return [$rows, $ser];
+function mf_dl_overview( $skip = null, $only = array( 'site', 'github', 'flathub', 'store' ) ) {
+	$ser   = mf_dl_series( $skip );
+	$today = wp_date( 'Y-m-d' );
+	$lab   = array(
+		'site'    => 'Site ' . mf_dl_host(),
+		'github'  => 'GitHub (nouveaux)',
+		'flathub' => 'Flathub',
+		'store'   => 'Microsoft Store',
+	);
+	$ok    = array(
+		'site'    => MF_DL_LOGS !== '',
+		'github'  => MF_DL_GITHUB !== '' && count( get_option( 'mf_dl_github_hist', array() ) ) >= 2,
+		'flathub' => ! empty( $ser['flathub'] ),
+		'store'   => ! empty( $ser['store'] ),
+	);
+	$rows  = array();
+	foreach ( $lab as $k => $label ) {
+		if ( ! in_array( $k, $only, true ) || ! $ok[ $k ] ) {
+			continue;
+		}
+		$end    = ( 'flathub' === $k || 'store' === $k ) ? array_key_last( $ser[ $k ] ) : $today;
+		$last   = mf_dl_window( $ser[ $k ], $end, 7 );
+		$prev   = mf_dl_window( $ser[ $k ], gmdate( 'Y-m-d', strtotime( $end . ' -7 day' ) ), 7 );
+		$rows[] = array(
+			'label' => $label,
+			'last'  => $last,
+			'prev'  => $prev,
+			'end'   => $end,
+			'trend' => mf_dl_trend_txt( $last, $prev ),
+		);
+	}
+	return array( $rows, $ser );
 }
 
 // Résumé en HTML (tableaux, styles en ligne pour les messageries).
 function mf_dl_digest_html() {
-    [$rows] = mf_dl_overview();
-    $td = 'padding:8px 12px;border-bottom:1px solid #ddd;';
-    $th = 'padding:8px 12px;background:#f3f3f3;text-align:left;font-size:12px;text-transform:uppercase;color:#666;';
-    $h = '<div style="font-family:Arial,sans-serif;color:#222;max-width:600px"><h2 style="font-size:18px;margin:0 0 12px">' . esc_html(MF_DL_NAME) . ' : les 7 derniers jours</h2>'
-       . '<table style="border-collapse:collapse;width:100%;font-size:14px"><tr><th style="' . $th . '">Canal</th><th style="' . $th . 'text-align:right">7 jours</th><th style="' . $th . '">Tendance</th></tr>';
-    foreach ($rows as $r) {
-        $h .= '<tr><td style="' . $td . '">' . esc_html($r['label']) . ($r['end'] < wp_date('Y-m-d') ? '<br><small style="color:#888">données au ' . esc_html(wp_date('d/m', strtotime($r['end']))) . '</small>' : '') . '</td>'
-            . '<td style="' . $td . 'text-align:right;font-size:18px"><b>' . (int) $r['last'] . '</b></td><td style="' . $td . 'color:#555">' . esc_html($r['trend']) . '</td></tr>';
-    }
-    $h .= '</table>';
-    if ($g = mf_dl_github()) {   // cumul GitHub (les « nouveaux » n'existent qu'à partir du 2e relevé)
-        $sum = [];
-        foreach ($g['rows'] as $exts) foreach ($exts as $ext => $n) $sum[$ext] = ($sum[$ext] ?? 0) + $n;
-        $h .= '<h3 style="font-size:14px;margin:20px 0 6px">GitHub : cumul des paquets installables</h3><table style="border-collapse:collapse;width:100%;font-size:14px"><tr>';
-        foreach (['.exe', '.zip', '.deb', 'AppImage', 'Total'] as $c) $h .= '<th style="' . $th . 'text-align:right">' . $c . '</th>';
-        $h .= '</tr><tr>';
-        foreach ([$sum['exe'] ?? 0, $sum['zip'] ?? 0, $sum['deb'] ?? 0, $sum['AppImage'] ?? 0, array_sum($sum)] as $n) $h .= '<td style="' . $td . 'text-align:right">' . (int) $n . '</td>';
-        $h .= '</tr></table>' . (count(get_option('mf_dl_github_hist', [])) < 2 ? '<p style="font-size:12px;color:#888">Les nouveaux téléchargements GitHub seront disponibles dès le prochain relevé.</p>' : '');
-    }
-    $w = [];
-    if (MF_DL_STORE !== '' && defined('MF_MS_SECRET') && mf_dl_msstore() === null) $w[] = 'Microsoft Store indisponible (' . ($GLOBALS['mf_dl_ms_err'] ?? 'erreur inconnue') . ')';
-    if ($x = mf_dl_secret_warning()) $w[] = $x;
-    foreach ($w as $x) $h .= '<p style="border:1px solid #b26a00;color:#b26a00;border-radius:6px;padding:8px 12px;font-size:13px">⚠ ' . esc_html($x) . '</p>';
-    return $h . (MF_DL_PAGE !== '' ? '<p style="margin-top:20px"><a href="' . esc_url(home_url(MF_DL_PAGE)) . '">Ouvrir le détail</a></p>' : '') . '</div>';
+	[$rows] = mf_dl_overview();
+	$td     = 'padding:8px 12px;border-bottom:1px solid #ddd;';
+	$th     = 'padding:8px 12px;background:#f3f3f3;text-align:left;font-size:12px;text-transform:uppercase;color:#666;';
+	$h      = '<div style="font-family:Arial,sans-serif;color:#222;max-width:600px"><h2 style="font-size:18px;margin:0 0 12px">' . esc_html( MF_DL_NAME ) . ' : les 7 derniers jours</h2>'
+		. '<table style="border-collapse:collapse;width:100%;font-size:14px"><tr><th style="' . $th . '">Canal</th><th style="' . $th . 'text-align:right">7 jours</th><th style="' . $th . '">Tendance</th></tr>';
+	foreach ( $rows as $r ) {
+		$h .= '<tr><td style="' . $td . '">' . esc_html( $r['label'] ) . ( $r['end'] < wp_date( 'Y-m-d' ) ? '<br><small style="color:#888">données au ' . esc_html( wp_date( 'd/m', strtotime( $r['end'] ) ) ) . '</small>' : '' ) . '</td>'
+			. '<td style="' . $td . 'text-align:right;font-size:18px"><b>' . (int) $r['last'] . '</b></td><td style="' . $td . 'color:#555">' . esc_html( $r['trend'] ) . '</td></tr>';
+	}
+	$h .= '</table>';
+	if ( $g = mf_dl_github() ) {   // cumul GitHub (les « nouveaux » n'existent qu'à partir du 2e relevé)
+		$sum = array();
+		foreach ( $g['rows'] as $exts ) {
+			foreach ( $exts as $ext => $n ) {
+				$sum[ $ext ] = ( $sum[ $ext ] ?? 0 ) + $n;
+			}
+		}
+		$h .= '<h3 style="font-size:14px;margin:20px 0 6px">GitHub : cumul des paquets installables</h3><table style="border-collapse:collapse;width:100%;font-size:14px"><tr>';
+		foreach ( array( '.exe', '.zip', '.deb', 'AppImage', 'Total' ) as $c ) {
+			$h .= '<th style="' . $th . 'text-align:right">' . $c . '</th>';
+		}
+		$h .= '</tr><tr>';
+		foreach ( array( $sum['exe'] ?? 0, $sum['zip'] ?? 0, $sum['deb'] ?? 0, $sum['AppImage'] ?? 0, array_sum( $sum ) ) as $n ) {
+			$h .= '<td style="' . $td . 'text-align:right">' . (int) $n . '</td>';
+		}
+		$h .= '</tr></table>' . ( count( get_option( 'mf_dl_github_hist', array() ) ) < 2 ? '<p style="font-size:12px;color:#888">Les nouveaux téléchargements GitHub seront disponibles dès le prochain relevé.</p>' : '' );
+	}
+	$w = array();
+	if ( MF_DL_STORE !== '' && defined( 'MF_MS_SECRET' ) && mf_dl_msstore() === null ) {
+		$w[] = 'Microsoft Store indisponible (' . ( $GLOBALS['mf_dl_ms_err'] ?? 'erreur inconnue' ) . ')';
+	}
+	if ( $x = mf_dl_secret_warning() ) {
+		$w[] = $x;
+	}
+	foreach ( $w as $x ) {
+		$h .= '<p style="border:1px solid #b26a00;color:#b26a00;border-radius:6px;padding:8px 12px;font-size:13px">⚠ ' . esc_html( $x ) . '</p>';
+	}
+	return $h . ( MF_DL_PAGE !== '' ? '<p style="margin-top:20px"><a href="' . esc_url( home_url( MF_DL_PAGE ) ) . '">Ouvrir le détail</a></p>' : '' ) . '</div>';
 }
 
 // ---- Tâches planifiées (WP-Cron) ----
 // ponytail: les événements restent planifiés si le snippet est supprimé ; les retirer avec wp_clear_scheduled_hook('mf_dl_collect') et ('mf_dl_digest').
-add_action('init', function () {
-    // Relevé GitHub quotidien même si personne ne regarde la page (sinon l'historique aurait des trous).
-    if (!wp_next_scheduled('mf_dl_collect')) wp_schedule_event(time(), 'daily', 'mf_dl_collect');
-    // Résumé par e-mail chaque lundi à 8 h.
-    if (!wp_next_scheduled('mf_dl_digest')) wp_schedule_event(strtotime('next monday 08:00'), 'weekly', 'mf_dl_digest');
-});
-add_action('mf_dl_collect', function () {
-    delete_transient('mf_dl_gh');
-    mf_dl_github();
-});
-add_action('mf_dl_digest', function () {
-    foreach (['mf_dl_site2', 'mf_dl_gh', 'mf_dl_fh', 'mf_dl_ms'] as $k) delete_transient($k);
-    wp_mail(get_option('admin_email'), 'Téléchargements ' . MF_DL_NAME . ' : résumé de la semaine', mf_dl_digest_html(), ['Content-Type: text/html; charset=UTF-8']);
-});
+add_action(
+	'init',
+	function () {
+		// Relevé GitHub quotidien même si personne ne regarde la page (sinon l'historique aurait des trous).
+		if ( ! wp_next_scheduled( 'mf_dl_collect' ) ) {
+			wp_schedule_event( time(), 'daily', 'mf_dl_collect' );
+		}
+		// Résumé par e-mail chaque lundi à 8 h.
+		if ( ! wp_next_scheduled( 'mf_dl_digest' ) ) {
+			wp_schedule_event( strtotime( 'next monday 08:00' ), 'weekly', 'mf_dl_digest' );
+		}
+	}
+);
+add_action(
+	'mf_dl_collect',
+	function () {
+		delete_transient( 'mf_dl_gh' );
+		mf_dl_github();
+	}
+);
+add_action(
+	'mf_dl_digest',
+	function () {
+		foreach ( array( 'mf_dl_site2', 'mf_dl_gh', 'mf_dl_fh', 'mf_dl_ms' ) as $k ) {
+			delete_transient( $k );
+		}
+		wp_mail( get_option( 'admin_email' ), 'Téléchargements ' . MF_DL_NAME . ' : résumé de la semaine', mf_dl_digest_html(), array( 'Content-Type: text/html; charset=UTF-8' ) );
+	}
+);
 
 // ---- Export CSV (administrateurs, lien avec jeton de sécurité) ----
-add_action('template_redirect', function () {
-    if (!isset($_GET['mf_csv']) || !current_user_can('manage_options') || !wp_verify_nonce($_GET['_wpnonce'] ?? '', 'mf_csv')) return;
-    nocache_headers();
-    header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="telechargements-' . wp_date('Y-m-d') . '.csv"');
-    $o = fopen('php://output', 'w');
-    fwrite($o, "\xEF\xBB\xBF");   // BOM : Excel lit correctement l'UTF-8
-    $put = function ($row) use ($o) { fputcsv($o, $row, ';', '"', ''); };
-    $put(['source', 'date', 'detail', 'nombre']);
-    foreach ((mf_dl_site()['d'] ?? []) as $d => $files) foreach ($files as $n => $v) $put(['site', $d, $n, $v]);
-    if ($g = mf_dl_github()) {
-        foreach ($g['rows'] as $tag => $exts) foreach ($exts as $ext => $n) $put(['github-cumul', wp_date('Y-m-d', $g['t']), $tag . ' ' . $ext, $n]);
-        foreach (mf_dl_gh_deltas(get_option('mf_dl_github_hist', []), function () { return false; }, '', false)[0] as $d => $exts) {
-            foreach ($exts as $ext => $n) $put(['github-nouveaux', $d, $ext, $n]);
-        }
-    }
-    if ($f = mf_dl_flathub()) foreach ($f['days'] as $d => $n) $put(['flathub', $d, 'installations', $n]);
-    $m = mf_dl_msstore();
-    if (is_array($m)) foreach ($m['days'] as $d => $n) $put(['microsoft-store', $d, 'acquisitions', $n]);
-    exit;
-});
+add_action(
+	'template_redirect',
+	function () {
+		if ( ! isset( $_GET['mf_csv'] ) || ! current_user_can( 'manage_options' ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ?? '' ) ), 'mf_csv' ) ) {
+			return;
+		}
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="telechargements-' . wp_date( 'Y-m-d' ) . '.csv"' );
+		$o = fopen( 'php://output', 'w' );
+		fwrite( $o, "\xEF\xBB\xBF" );   // BOM : Excel lit correctement l'UTF-8
+		$put = function ( $row ) use ( $o ) {
+			fputcsv( $o, $row, ';', '"', '' );
+		};
+		$put( array( 'source', 'date', 'detail', 'nombre' ) );
+		foreach ( ( mf_dl_site()['d'] ?? array() ) as $d => $files ) {
+			foreach ( $files as $n => $v ) {
+				$put( array( 'site', $d, $n, $v ) );
+			}
+		}
+		if ( $g = mf_dl_github() ) {
+			foreach ( $g['rows'] as $tag => $exts ) {
+				foreach ( $exts as $ext => $n ) {
+					$put( array( 'github-cumul', wp_date( 'Y-m-d', $g['t'] ), $tag . ' ' . $ext, $n ) );
+				}
+			}
+			foreach ( mf_dl_gh_deltas(
+				get_option( 'mf_dl_github_hist', array() ),
+				function () {
+					return false; },
+				'',
+				false
+			)[0] as $d => $exts ) {
+				foreach ( $exts as $ext => $n ) {
+					$put( array( 'github-nouveaux', $d, $ext, $n ) );
+				}
+			}
+		}
+		if ( $f = mf_dl_flathub() ) {
+			foreach ( $f['days'] as $d => $n ) {
+				$put( array( 'flathub', $d, 'installations', $n ) );
+			}
+		}
+		$m = mf_dl_msstore();
+		if ( is_array( $m ) ) {
+			foreach ( $m['days'] as $d => $n ) {
+				$put( array( 'microsoft-store', $d, 'acquisitions', $n ) );
+			}
+		}
+		exit;
+	}
+);
 
 // ================= Présentation =================
 
 function mf_dl_css() {
-    return '<style>
+	return '<style>
 .mf-dl{--b:rgba(128,128,128,.28);--m:rgba(128,128,128,.95);font-variant-numeric:tabular-nums}
 .mf-dl .mf-card{border:1px solid var(--b);border-radius:12px;padding:1.25rem 1.5rem;margin:0 0 1.5rem}
 .mf-dl .mf-hd{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:.4rem 1rem;margin-bottom:1rem}
@@ -360,308 +557,426 @@ function mf_dl_css() {
 </style>';
 }
 
-function mf_dl_card($title, $meta, $body) {
-    return '<section class="mf-card"><div class="mf-hd"><h2>' . esc_html($title) . '</h2>' . $meta . '</div>' . $body . '</section>';
+function mf_dl_card( $title, $meta, $body ) {
+	return '<section class="mf-card"><div class="mf-hd"><h2>' . esc_html( $title ) . '</h2>' . $meta . '</div>' . $body . '</section>';
 }
 
 // Date de dernière collecte + état (frais = moins de 5 min, sinon issu du cache).
-function mf_dl_meta($t, $admin) {
-    $age = time() - $t;
-    $m = '<span class="mf-meta">Dernière collecte : ' . esc_html(wp_date('d/m/Y H:i', $t)) . ' (' . ($age < 60 ? 'à l’instant' : 'il y a ' . esc_html(human_time_diff($t))) . ')'
-       . '<span class="mf-badge ' . ($age < 300 ? 'fresh">frais' : 'cache">cache') . '</span>';
-    if ($admin) $m .= '<a href="' . esc_url(add_query_arg('mf_refresh', 1)) . '">Actualiser</a>';
-    return $m . '</span>';
+function mf_dl_meta( $t, $admin ) {
+	$age = time() - $t;
+	$m   = '<span class="mf-meta">Dernière collecte : ' . esc_html( wp_date( 'd/m/Y H:i', $t ) ) . ' (' . ( $age < 60 ? 'à l’instant' : 'il y a ' . esc_html( human_time_diff( $t ) ) ) . ')'
+		. '<span class="mf-badge ' . ( $age < 300 ? 'fresh">frais' : 'cache">cache' ) . '</span>';
+	if ( $admin ) {
+		$m .= '<a href="' . esc_url( add_query_arg( 'mf_refresh', 1 ) ) . '">Actualiser</a>';
+	}
+	return $m . '</span>';
 }
 
 // $k = liste de [valeur, libellé, sous-texte facultatif].
-function mf_dl_kpis($k) {
-    $o = '<div class="mf-kpis">';
-    foreach ($k as $x) {
-        $o .= '<div class="mf-kpi"><b>' . (is_numeric($x[0]) ? number_format_i18n($x[0]) : esc_html($x[0])) . '</b><span>' . esc_html($x[1]) . '</span>'
-            . (isset($x[2]) ? '<em>' . esc_html($x[2]) . '</em>' : '') . '</div>';
-    }
-    return $o . '</div>';
+function mf_dl_kpis( $k ) {
+	$o = '<div class="mf-kpis">';
+	foreach ( $k as $x ) {
+		$o .= '<div class="mf-kpi"><b>' . ( is_numeric( $x[0] ) ? number_format_i18n( $x[0] ) : esc_html( $x[0] ) ) . '</b><span>' . esc_html( $x[1] ) . '</span>'
+			. ( isset( $x[2] ) ? '<em>' . esc_html( $x[2] ) . '</em>' : '' ) . '</div>';
+	}
+	return $o . '</div>';
 }
 
-function mf_dl_table($head, $rows, $foot = null, $txt = 1) {   // $txt = nombre de colonnes texte (alignées à gauche)
-    $cell = function ($c, $i, $tag) use ($txt) {
-        return '<' . $tag . ($i >= $txt ? ' class="n"' : '') . '>' . (is_int($c) ? number_format_i18n($c) : esc_html($c)) . '</' . $tag . '>';
-    };
-    $o = '<div class="mf-tw"><table><thead><tr>';
-    foreach ($head as $i => $c) $o .= $cell($c, $i, 'th');
-    $o .= '</tr></thead><tbody>';
-    foreach ($rows as $r) {
-        $o .= '<tr>';
-        foreach (array_values($r) as $i => $c) $o .= $cell($c, $i, 'td');
-        $o .= '</tr>';
-    }
-    $o .= '</tbody>';
-    if ($foot) {
-        $o .= '<tfoot><tr>';
-        foreach ($foot as $i => $c) $o .= $cell($c, $i, 'td');
-        $o .= '</tr></tfoot>';
-    }
-    return $o . '</table></div>';
+function mf_dl_table( $head, $rows, $foot = null, $txt = 1 ) {
+	// $txt = nombre de colonnes texte (alignées à gauche)
+	$cell = function ( $c, $i, $tag ) use ( $txt ) {
+		return '<' . $tag . ( $i >= $txt ? ' class="n"' : '' ) . '>' . ( is_int( $c ) ? number_format_i18n( $c ) : esc_html( $c ) ) . '</' . $tag . '>';
+	};
+	$o    = '<div class="mf-tw"><table><thead><tr>';
+	foreach ( $head as $i => $c ) {
+		$o .= $cell( $c, $i, 'th' );
+	}
+	$o .= '</tr></thead><tbody>';
+	foreach ( $rows as $r ) {
+		$o .= '<tr>';
+		foreach ( array_values( $r ) as $i => $c ) {
+			$o .= $cell( $c, $i, 'td' );
+		}
+		$o .= '</tr>';
+	}
+	$o .= '</tbody>';
+	if ( $foot ) {
+		$o .= '<tfoot><tr>';
+		foreach ( $foot as $i => $c ) {
+			$o .= $cell( $c, $i, 'td' );
+		}
+		$o .= '</tr></tfoot>';
+	}
+	return $o . '</table></div>';
 }
 
 // Mini-graphique en barres des $n derniers jours (SVG, sans bibliothèque).
-function mf_dl_spark($ser, $end, $n = 30) {
-    $vals = [];
-    for ($i = $n - 1; $i >= 0; $i--) {
-        $d = date('Y-m-d', strtotime($end . ' -' . $i . ' day'));
-        $vals[$d] = (int) ($ser[$d] ?? 0);
-    }
-    $max = max(max($vals), 1);
-    $w = 300 / $n;
-    $o = '<svg class="mf-spark" viewBox="0 0 300 44" preserveAspectRatio="none" role="img" aria-label="Évolution sur ' . $n . ' jours">';
-    $i = 0;
-    foreach ($vals as $d => $v) {
-        $h = $v ? max(2, round($v / $max * 40)) : 1;
-        $o .= '<rect x="' . round($i * $w + 0.5, 1) . '" y="' . (42 - $h) . '" width="' . round($w - 1, 1) . '" height="' . $h . '" fill="currentColor" opacity="' . ($v ? '.8' : '.2') . '"><title>' . esc_html($d) . ' : ' . $v . '</title></rect>';
-        $i++;
-    }
-    return $o . '</svg><p class="mf-note">' . $n . ' derniers jours (au ' . esc_html(wp_date('d/m', strtotime($end))) . '), maximum ' . $max . ' par jour.</p>';
+function mf_dl_spark( $ser, $end, $n = 30 ) {
+	$vals = array();
+	for ( $i = $n - 1; $i >= 0; $i-- ) {
+		$d          = gmdate( 'Y-m-d', strtotime( $end . ' -' . $i . ' day' ) );
+		$vals[ $d ] = (int) ( $ser[ $d ] ?? 0 );
+	}
+	$max = max( max( $vals ), 1 );
+	$w   = 300 / $n;
+	$o   = '<svg class="mf-spark" viewBox="0 0 300 44" preserveAspectRatio="none" role="img" aria-label="Évolution sur ' . $n . ' jours">';
+	$i   = 0;
+	foreach ( $vals as $d => $v ) {
+		$h  = $v ? max( 2, round( $v / $max * 40 ) ) : 1;
+		$o .= '<rect x="' . round( $i * $w + 0.5, 1 ) . '" y="' . ( 42 - $h ) . '" width="' . round( $w - 1, 1 ) . '" height="' . $h . '" fill="currentColor" opacity="' . ( $v ? '.8' : '.2' ) . '"><title>' . esc_html( $d ) . ' : ' . $v . '</title></rect>';
+		++$i;
+	}
+	return $o . '</svg><p class="mf-note">' . $n . ' derniers jours (au ' . esc_html( wp_date( 'd/m', strtotime( $end ) ) ) . '), maximum ' . $max . ' par jour.</p>';
 }
 
 // ================= Shortcode =================
 
-add_shortcode('mf_dl_stats', function ($atts) {
-    // Paramètres : public="1" (visible de tous), exclude="Dev_Test,Beta" (fichiers ou versions masqués),
-    // days="30" (période), group="day|month|none" (détail ; défaut : day en privé, month en public),
-    // sources="site,github,flathub,store" (sections affichées ; défaut : toutes), overview="0" (masque la vue d'ensemble et la répartition)
-    $a = shortcode_atts(['public' => 0, 'exclude' => '', 'days' => 0, 'group' => '', 'sources' => 'site,github,flathub,store', 'overview' => 1], $atts);
-    $public = (bool) $a['public'];
-    $admin = current_user_can('manage_options');
-    if (!$public && !$admin) return '';   // sinon admin seulement
-    if ($admin && isset($_GET['mf_refresh'])) {   // bouton « Actualiser » : vide le cache (admin seulement, sans danger)
-        foreach (['mf_dl_site2', 'mf_dl_gh', 'mf_dl_fh', 'mf_dl_ms'] as $k) delete_transient($k);
-    }
-    $group = in_array($a['group'], ['day', 'month', 'none'], true) ? $a['group'] : ($public ? 'month' : 'day');
-    $ex = array_filter(array_map('trim', explode(',', $a['exclude'])));
-    $days = (int) $a['days'];
-    $min = $days > 0 ? date('Y-m-d', strtotime('-' . $days . ' days')) : '';
-    $per = $days > 0 ? ' sur ' . $days . ' j' : '';
-    $src = array_map('trim', explode(',', $a['sources']));
-    $on = ['site' => MF_DL_LOGS, 'github' => MF_DL_GITHUB, 'flathub' => MF_DL_FLATHUB, 'store' => MF_DL_STORE];
-    $src = array_values(array_filter($src, function ($k) use ($on) { return ($on[$k] ?? '') !== ''; }));   // sources désactivées (constante vide)
-    $skip = function ($name) use ($ex) {
-        foreach ($ex as $x) if (stripos($name, $x) !== false) return true;
-        return false;
-    };
-    $today = wp_date('Y-m-d');
-    $out = '';
-    $plat = ['Windows' => [], 'Linux' => []];   // alimenté par chaque section pour la répartition finale
+add_shortcode(
+	'mf_dl_stats',
+	function ( $atts ) {
+		// Paramètres : public="1" (visible de tous), exclude="Dev_Test,Beta" (fichiers ou versions masqués),
+		// days="30" (période), group="day|month|none" (détail ; défaut : day en privé, month en public),
+		// sources="site,github,flathub,store" (sections affichées ; défaut : toutes), overview="0" (masque la vue d'ensemble et la répartition)
+		$a      = shortcode_atts(
+			array(
+				'public'   => 0,
+				'exclude'  => '',
+				'days'     => 0,
+				'group'    => '',
+				'sources'  => 'site,github,flathub,store',
+				'overview' => 1,
+			),
+			$atts
+		);
+		$public = (bool) $a['public'];
+		$admin  = current_user_can( 'manage_options' );
+		if ( ! $public && ! $admin ) {
+			return '';   // sinon admin seulement
+		}
+		if ( $admin && isset( $_GET['mf_refresh'] ) ) {   // bouton « Actualiser » : vide le cache (admin seulement, sans danger)
+			foreach ( array( 'mf_dl_site2', 'mf_dl_gh', 'mf_dl_fh', 'mf_dl_ms' ) as $k ) {
+				delete_transient( $k );
+			}
+		}
+		$group = in_array( $a['group'], array( 'day', 'month', 'none' ), true ) ? $a['group'] : ( $public ? 'month' : 'day' );
+		$ex    = array_filter( array_map( 'trim', explode( ',', $a['exclude'] ) ) );
+		$days  = (int) $a['days'];
+		$min   = $days > 0 ? gmdate( 'Y-m-d', strtotime( '-' . $days . ' days' ) ) : '';
+		$per   = $days > 0 ? ' sur ' . $days . ' j' : '';
+		$src   = array_map( 'trim', explode( ',', $a['sources'] ) );
+		$on    = array(
+			'site'    => MF_DL_LOGS,
+			'github'  => MF_DL_GITHUB,
+			'flathub' => MF_DL_FLATHUB,
+			'store'   => MF_DL_STORE,
+		);
+		$src   = array_values(
+			array_filter(
+				$src,
+				function ( $k ) use ( $on ) {
+					return ( $on[ $k ] ?? '' ) !== '';
+				}
+			)
+		);   // sources désactivées (constante vide)
+		$skip  = function ( $name ) use ( $ex ) {
+			foreach ( $ex as $x ) {
+				if ( stripos( $name, $x ) !== false ) {
+					return true;
+				}
+			}
+			return false;
+		};
+		$today = wp_date( 'Y-m-d' );
+		$out   = '';
+		$plat  = array(
+			'Windows' => array(),
+			'Linux'   => array(),
+		);   // alimenté par chaque section pour la répartition finale
 
-    // ---- Alerte d'expiration du secret Microsoft (admin) ----
-    if ($admin && ($w = mf_dl_secret_warning())) $out .= '<div class="mf-warn">⚠ ' . esc_html($w) . '</div>';
+		// ---- Alerte d'expiration du secret Microsoft (admin) ----
+		if ( $admin && ( $w = mf_dl_secret_warning() ) ) {
+			$out .= '<div class="mf-warn">⚠ ' . esc_html( $w ) . '</div>';
+		}
 
-    // ---- Résumé envoyé à la demande (admin) ----
-    if ($admin && isset($_GET['mf_digest']) && wp_verify_nonce($_GET['_wpnonce'] ?? '', 'mf_digest')) {
-        $sent = wp_mail(get_option('admin_email'), 'Téléchargements ' . MF_DL_NAME . ' : résumé', mf_dl_digest_html(), ['Content-Type: text/html; charset=UTF-8']);
-        $out .= '<div class="mf-warn">' . ($sent ? 'Résumé remis au serveur de messagerie pour l’adresse de l’administrateur du site (vérifier aussi les courriers indésirables).' : 'Échec : le serveur de messagerie a refusé le message.') . '</div>';
-    }
+		// ---- Résumé envoyé à la demande (admin) ----
+		if ( $admin && isset( $_GET['mf_digest'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ?? '' ) ), 'mf_digest' ) ) {
+			$sent = wp_mail( get_option( 'admin_email' ), 'Téléchargements ' . MF_DL_NAME . ' : résumé', mf_dl_digest_html(), array( 'Content-Type: text/html; charset=UTF-8' ) );
+			$out .= '<div class="mf-warn">' . ( $sent ? 'Résumé remis au serveur de messagerie pour l’adresse de l’administrateur du site (vérifier aussi les courriers indésirables).' : 'Échec : le serveur de messagerie a refusé le message.' ) . '</div>';
+		}
 
-    // ---- Vue d'ensemble ----
-    if ($a['overview']) {
-        [$ov] = mf_dl_overview($skip, $src);
-        $k = [];
-        foreach ($ov as $r) $k[] = [$r['last'], $r['label'] . ' · 7 jours' . ($r['end'] < $today ? ' (au ' . wp_date('d/m', strtotime($r['end'])) . ')' : ''), $r['trend']];
-        $meta = '';
-        if ($admin) {
-            $meta = '<span class="mf-meta"><a href="' . esc_url(wp_nonce_url(add_query_arg('mf_csv', 1), 'mf_csv')) . '">Exporter en CSV</a>'
-                  . '<a href="' . esc_url(wp_nonce_url(add_query_arg('mf_digest', 1), 'mf_digest')) . '">Envoyer le résumé par e-mail</a></span>';
-        }
-        $out .= mf_dl_card('Vue d’ensemble', $meta, mf_dl_kpis($k) . '<p class="mf-note">Les canaux mesurent des choses différentes (téléchargements, installations, acquisitions) et ne s’additionnent pas. Flathub et Microsoft Store ont quelques jours de retard.</p>');
-    }
+		// ---- Vue d'ensemble ----
+		if ( $a['overview'] ) {
+			[$ov] = mf_dl_overview( $skip, $src );
+			$k    = array();
+			foreach ( $ov as $r ) {
+				$k[] = array( $r['last'], $r['label'] . ' · 7 jours' . ( $r['end'] < $today ? ' (au ' . wp_date( 'd/m', strtotime( $r['end'] ) ) . ')' : '' ), $r['trend'] );
+			}
+			$meta = '';
+			if ( $admin ) {
+				$meta = '<span class="mf-meta"><a href="' . esc_url( wp_nonce_url( add_query_arg( 'mf_csv', 1 ), 'mf_csv' ) ) . '">Exporter en CSV</a>'
+					. '<a href="' . esc_url( wp_nonce_url( add_query_arg( 'mf_digest', 1 ), 'mf_digest' ) ) . '">Envoyer le résumé par e-mail</a></span>';
+			}
+			$out .= mf_dl_card( 'Vue d’ensemble', $meta, mf_dl_kpis( $k ) . '<p class="mf-note">Les canaux mesurent des choses différentes (téléchargements, installations, acquisitions) et ne s’additionnent pas. Flathub et Microsoft Store ont quelques jours de retard.</p>' );
+		}
 
-    // ---- Site (journaux du serveur) ----
-    if (in_array('site', $src, true)) {
-        $c = mf_dl_site();
-        $tot = [];
-        $rows = [];
-        $sser = [];
-        foreach ($c['d'] as $d => $files) {
-            foreach ($files as $name => $n) {
-                if ($skip($name)) continue;
-                $sser[$d] = ($sser[$d] ?? 0) + $n;
-                if ($min && $d < $min) continue;
-                $tot[$name] = ($tot[$name] ?? 0) + $n;
-                $k = $group === 'month' ? substr($d, 0, 7) : $d;
-                $rows[$k][$name] = ($rows[$k][$name] ?? 0) + $n;
-            }
-        }
-        arsort($tot);
-        $plat['Windows']['Site'] = array_sum($tot);
-        $body = mf_dl_kpis([[array_sum($tot), 'téléchargements' . $per]]) . mf_dl_spark($sser, $today);
-        $body .= '<h3>Par fichier</h3>' . mf_dl_table(['Fichier', 'Téléchargements'], array_map(null, array_keys($tot), array_values($tot)), ['Total', array_sum($tot)]);
-        if ($group !== 'none') {
-            $r = [];
-            foreach ($rows as $k => $files) foreach ($files as $name => $n) $r[] = [$k, $name, $n];
-            $body .= '<h3>' . ($group === 'month' ? 'Par mois' : 'Par jour') . '</h3>' . mf_dl_table([$group === 'month' ? 'Mois' : 'Date', 'Fichier', 'Téléchargements'], $r, null, 2);
-            if (!$public) {   // origine des téléchargements (référents), agrégée par domaine
-                $refs = [];
-                foreach ($c['r'] as $d => $labs) {
-                    if ($min && $d < $min) continue;
-                    foreach ($labs as $lab => $files) foreach ($files as $name => $n) if (!$skip($name)) $refs[$lab] = ($refs[$lab] ?? 0) + $n;
-                }
-                arsort($refs);
-                $rt = array_sum($refs);
-                $r = [];
-                foreach (array_slice($refs, 0, 15, true) as $lab => $n) $r[] = [$lab, $n, number_format_i18n($n * 100 / max(1, $rt), 1) . ' %'];
-                $body .= '<details><summary>D’où viennent les téléchargements (' . count($refs) . ' origines)</summary>' . mf_dl_table(['Origine', 'Téléchargements', 'Part'], $r)
-                       . '<p class="mf-note">Page ou site d’origine du lien, agrégé par domaine (15 premiers).</p></details>';
-            }
-        }
-        $body .= '<p class="mf-note">Source : journaux du serveur. Robots écartés ; un seul comptage par visiteur, fichier et jour (les reprises de téléchargement ne sont plus comptées en double).'
-               . ($admin ? ' Filtrage sur toute la période : ' . (int) $c['meta']['raw'] . ' requêtes brutes, ' . (int) $c['meta']['bots'] . ' robots et ' . (int) $c['meta']['dups'] . ' doublons écartés.' : '') . '</p>';
-        $out .= mf_dl_card('Site ' . mf_dl_host(), mf_dl_meta($c['t'], $admin), $body);
-    }
+		// ---- Site (journaux du serveur) ----
+		if ( in_array( 'site', $src, true ) ) {
+			$c    = mf_dl_site();
+			$tot  = array();
+			$rows = array();
+			$sser = array();
+			foreach ( $c['d'] as $d => $files ) {
+				foreach ( $files as $name => $n ) {
+					if ( $skip( $name ) ) {
+						continue;
+					}
+					$sser[ $d ] = ( $sser[ $d ] ?? 0 ) + $n;
+					if ( $min && $d < $min ) {
+						continue;
+					}
+					$tot[ $name ]        = ( $tot[ $name ] ?? 0 ) + $n;
+					$k                   = 'month' === $group ? substr( $d, 0, 7 ) : $d;
+					$rows[ $k ][ $name ] = ( $rows[ $k ][ $name ] ?? 0 ) + $n;
+				}
+			}
+			arsort( $tot );
+			$plat['Windows']['Site'] = array_sum( $tot );
+			$body                    = mf_dl_kpis( array( array( array_sum( $tot ), 'téléchargements' . $per ) ) ) . mf_dl_spark( $sser, $today );
+			$body                   .= '<h3>Par fichier</h3>' . mf_dl_table( array( 'Fichier', 'Téléchargements' ), array_map( null, array_keys( $tot ), array_values( $tot ) ), array( 'Total', array_sum( $tot ) ) );
+			if ( 'none' !== $group ) {
+				$r = array();
+				foreach ( $rows as $k => $files ) {
+					foreach ( $files as $name => $n ) {
+						$r[] = array( $k, $name, $n );
+					}
+				}
+				$body .= '<h3>' . ( 'month' === $group ? 'Par mois' : 'Par jour' ) . '</h3>' . mf_dl_table( array( 'month' === $group ? 'Mois' : 'Date', 'Fichier', 'Téléchargements' ), $r, null, 2 );
+				if ( ! $public ) {   // origine des téléchargements (référents), agrégée par domaine
+					$refs = array();
+					foreach ( $c['r'] as $d => $labs ) {
+						if ( $min && $d < $min ) {
+							continue;
+						}
+						foreach ( $labs as $lab => $files ) {
+							foreach ( $files as $name => $n ) {
+								if ( ! $skip( $name ) ) {
+																$refs[ $lab ] = ( $refs[ $lab ] ?? 0 ) + $n;
+								}
+							}
+						}
+					}
+					arsort( $refs );
+					$rt = array_sum( $refs );
+					$r  = array();
+					foreach ( array_slice( $refs, 0, 15, true ) as $lab => $n ) {
+						$r[] = array( $lab, $n, number_format_i18n( $n * 100 / max( 1, $rt ), 1 ) . ' %' );
+					}
+					$body .= '<details><summary>D’où viennent les téléchargements (' . count( $refs ) . ' origines)</summary>' . mf_dl_table( array( 'Origine', 'Téléchargements', 'Part' ), $r )
+						. '<p class="mf-note">Page ou site d’origine du lien, agrégé par domaine (15 premiers).</p></details>';
+				}
+			}
+			$body .= '<p class="mf-note">Source : journaux du serveur. Robots écartés ; un seul comptage par visiteur, fichier et jour (les reprises de téléchargement ne sont plus comptées en double).'
+				. ( $admin ? ' Filtrage sur toute la période : ' . (int) $c['meta']['raw'] . ' requêtes brutes, ' . (int) $c['meta']['bots'] . ' robots et ' . (int) $c['meta']['dups'] . ' doublons écartés.' : '' ) . '</p>';
+			$out  .= mf_dl_card( 'Site ' . mf_dl_host(), mf_dl_meta( $c['t'], $admin ), $body );
+		}
 
-    // ---- GitHub (cumul par version + nouveaux téléchargements entre relevés) ----
-    if (in_array('github', $src, true)) {
-        $g = mf_dl_github();
-        if ($g === null) {
-            $out .= mf_dl_card('GitHub', '', '<p class="mf-note">Données GitHub indisponibles pour le moment.</p>');
-        } else {
-            $cols = ['exe' => 'Installateur .exe', 'zip' => 'Portable .zip', 'deb' => '.deb', 'AppImage' => 'AppImage'];
-            $tab = [];
-            $sum = [];
-            foreach ($g['rows'] as $tag => $exts) {
-                if ($skip($tag)) continue;
-                foreach ($exts as $ext => $n) {
-                    $tab[$tag][$ext] = $n;
-                    $sum[$ext] = ($sum[$ext] ?? 0) + $n;
-                }
-            }
-            $plat['Windows']['GitHub'] = ($sum['exe'] ?? 0) + ($sum['zip'] ?? 0);
-            $plat['Linux']['GitHub'] = ($sum['deb'] ?? 0) + ($sum['AppImage'] ?? 0);
-            $hist = get_option('mf_dl_github_hist', []);
-            [$delta, $bytag] = mf_dl_gh_deltas($hist, $skip, $min, $group === 'month');
-            $new = array_sum($bytag);
-            $kpis = [[array_sum($sum), 'téléchargements cumulés']];
-            if (count($hist) >= 2) {
-                $kpis[] = [$new, 'nouveaux' . ($per ?: ' depuis le premier relevé')];
-                // part de la dernière version stable parmi les nouveaux téléchargements
-                $stable = array_filter(array_keys($g['rows']), function ($t) { return strpos($t, '-') === false; });
-                usort($stable, function ($x, $y) { return version_compare(ltrim($y, 'v'), ltrim($x, 'v')); });
-                if ($stable && $new > 0) $kpis[] = [number_format_i18n(($bytag[$stable[0]] ?? 0) * 100 / $new, 0) . ' %', 'des nouveaux téléchargements : ' . $stable[0] . ' (dernière stable)'];
-            }
-            $body = mf_dl_kpis($kpis);
-            if (count($hist) >= 2) $body .= mf_dl_spark(array_map('array_sum', mf_dl_gh_deltas($hist, $skip, '', false)[0]), $today);
+		// ---- GitHub (cumul par version + nouveaux téléchargements entre relevés) ----
+		if ( in_array( 'github', $src, true ) ) {
+			$g = mf_dl_github();
+			if ( null === $g ) {
+				$out .= mf_dl_card( 'GitHub', '', '<p class="mf-note">Données GitHub indisponibles pour le moment.</p>' );
+			} else {
+				$cols = array(
+					'exe'      => 'Installateur .exe',
+					'zip'      => 'Portable .zip',
+					'deb'      => '.deb',
+					'AppImage' => 'AppImage',
+				);
+				$tab  = array();
+				$sum  = array();
+				foreach ( $g['rows'] as $tag => $exts ) {
+					if ( $skip( $tag ) ) {
+						continue;
+					}
+					foreach ( $exts as $ext => $n ) {
+						$tab[ $tag ][ $ext ] = $n;
+						$sum[ $ext ]         = ( $sum[ $ext ] ?? 0 ) + $n;
+					}
+				}
+				$plat['Windows']['GitHub'] = ( $sum['exe'] ?? 0 ) + ( $sum['zip'] ?? 0 );
+				$plat['Linux']['GitHub']   = ( $sum['deb'] ?? 0 ) + ( $sum['AppImage'] ?? 0 );
+				$hist                      = get_option( 'mf_dl_github_hist', array() );
+				[$delta, $bytag]           = mf_dl_gh_deltas( $hist, $skip, $min, 'month' === $group );
+				$new                       = array_sum( $bytag );
+				$kpis                      = array( array( array_sum( $sum ), 'téléchargements cumulés' ) );
+				if ( count( $hist ) >= 2 ) {
+					$kpis[] = array( $new, 'nouveaux' . ( $per ? $per : ' depuis le premier relevé' ) );
+					// part de la dernière version stable parmi les nouveaux téléchargements.
+					$stable = array_filter(
+						array_keys( $g['rows'] ),
+						function ( $t ) {
+							return strpos( $t, '-' ) === false;
+						}
+					);
+					usort(
+						$stable,
+						function ( $x, $y ) {
+							return version_compare( ltrim( $y, 'v' ), ltrim( $x, 'v' ) );
+						}
+					);
+					if ( $stable && $new > 0 ) {
+						$kpis[] = array( number_format_i18n( ( $bytag[ $stable[0] ] ?? 0 ) * 100 / $new, 0 ) . ' %', 'des nouveaux téléchargements : ' . $stable[0] . ' (dernière stable)' );
+					}
+				}
+				$body = mf_dl_kpis( $kpis );
+				if ( count( $hist ) >= 2 ) {
+					$body .= mf_dl_spark( array_map( 'array_sum', mf_dl_gh_deltas( $hist, $skip, '', false )[0] ), $today );
+				}
 
-            if ($group !== 'none') {
-                $body .= '<h3>Nouveaux téléchargements (écart entre relevés)</h3>';
-                if (count($hist) < 2) {
-                    $body .= '<p class="mf-note">Historique en cours de constitution (premier relevé le ' . esc_html(wp_date('d/m/Y', strtotime(array_key_first($hist)))) . '). Les nouveaux téléchargements apparaîtront dès le relevé suivant.</p>';
-                } else {
-                    $r = [];
-                    foreach ($delta as $k => $v) {
-                        $row = [$k];
-                        foreach ($cols as $ext => $label) $row[] = (int) ($v[$ext] ?? 0);
-                        $row[] = array_sum($v);
-                        $r[] = $row;
-                    }
-                    $body .= mf_dl_table(array_merge([$group === 'month' ? 'Mois' : 'Relevé du'], array_values($cols), ['Total']), $r);
-                    $body .= '<p class="mf-note">Un relevé par jour : les téléchargements sont attribués à la date du relevé qui les constate.</p>';
-                    $r = [];
-                    foreach (array_slice($bytag, 0, 8, true) as $tag => $n) $r[] = [$tag, $n, number_format_i18n($n * 100 / max(1, $new), 1) . ' %'];
-                    $body .= '<h3>Versions téléchargées récemment</h3>' . mf_dl_table(['Version', 'Nouveaux téléchargements', 'Part'], $r);
-                }
-                $r = [];
-                foreach ($tab as $tag => $v) {
-                    $row = [$tag];
-                    foreach ($cols as $ext => $label) $row[] = (int) ($v[$ext] ?? 0);
-                    $row[] = array_sum($v);
-                    $r[] = $row;
-                }
-                $foot = ['Total'];
-                foreach ($cols as $ext => $label) $foot[] = (int) ($sum[$ext] ?? 0);
-                $foot[] = array_sum($sum);
-                $body .= '<h3>Cumul par version</h3>' . mf_dl_table(array_merge(['Version'], array_values($cols), ['Total']), $r, $foot);
-            }
-            $body .= '<p class="mf-note">Paquets installables uniquement (sans sommes de contrôle, signatures ni fichiers de synchronisation).</p>';
-            $out .= mf_dl_card('GitHub', mf_dl_meta($g['t'], $admin), $body);
-        }
-    }
+				if ( 'none' !== $group ) {
+					$body .= '<h3>Nouveaux téléchargements (écart entre relevés)</h3>';
+					if ( count( $hist ) < 2 ) {
+						$body .= '<p class="mf-note">Historique en cours de constitution (premier relevé le ' . esc_html( wp_date( 'd/m/Y', strtotime( array_key_first( $hist ) ) ) ) . '). Les nouveaux téléchargements apparaîtront dès le relevé suivant.</p>';
+					} else {
+						$r = array();
+						foreach ( $delta as $k => $v ) {
+							$row = array( $k );
+							foreach ( $cols as $ext => $label ) {
+								$row[] = (int) ( $v[ $ext ] ?? 0 );
+							}
+							$row[] = array_sum( $v );
+							$r[]   = $row;
+						}
+						$body .= mf_dl_table( array_merge( array( 'month' === $group ? 'Mois' : 'Relevé du' ), array_values( $cols ), array( 'Total' ) ), $r );
+						$body .= '<p class="mf-note">Un relevé par jour : les téléchargements sont attribués à la date du relevé qui les constate.</p>';
+						$r     = array();
+						foreach ( array_slice( $bytag, 0, 8, true ) as $tag => $n ) {
+							$r[] = array( $tag, $n, number_format_i18n( $n * 100 / max( 1, $new ), 1 ) . ' %' );
+						}
+						$body .= '<h3>Versions téléchargées récemment</h3>' . mf_dl_table( array( 'Version', 'Nouveaux téléchargements', 'Part' ), $r );
+					}
+					$r = array();
+					foreach ( $tab as $tag => $v ) {
+						$row = array( $tag );
+						foreach ( $cols as $ext => $label ) {
+							$row[] = (int) ( $v[ $ext ] ?? 0 );
+						}
+						$row[] = array_sum( $v );
+						$r[]   = $row;
+					}
+					$foot = array( 'Total' );
+					foreach ( $cols as $ext => $label ) {
+						$foot[] = (int) ( $sum[ $ext ] ?? 0 );
+					}
+					$foot[] = array_sum( $sum );
+					$body  .= '<h3>Cumul par version</h3>' . mf_dl_table( array_merge( array( 'Version' ), array_values( $cols ), array( 'Total' ) ), $r, $foot );
+				}
+				$body .= '<p class="mf-note">Paquets installables uniquement (sans sommes de contrôle, signatures ni fichiers de synchronisation).</p>';
+				$out  .= mf_dl_card( 'GitHub', mf_dl_meta( $g['t'], $admin ), $body );
+			}
+		}
 
-    // ---- Flathub (installations par jour et par pays) ----
-    if (in_array('flathub', $src, true)) {
-        $f = mf_dl_flathub();
-        if ($f === null) {
-            $out .= mf_dl_card('Flathub', '', '<p class="mf-note">Données Flathub indisponibles pour le moment.</p>');
-        } else {
-            $rows = [];
-            foreach ($f['days'] as $d => $n) {
-                if ($min && $d < $min) continue;
-                $k = $group === 'month' ? substr($d, 0, 7) : $d;
-                $rows[$k] = ($rows[$k] ?? 0) + $n;
-            }
-            krsort($rows);
-            $plat['Linux']['Flathub'] = $min ? array_sum($rows) : $f['total'];
-            $body = mf_dl_kpis([[$min ? array_sum($rows) : $f['total'], 'installations' . $per], [array_sum(array_slice($f['days'], -7)), '7 derniers jours']])
-                  . mf_dl_spark($f['days'], array_key_last($f['days']));
-            if ($group !== 'none') {
-                $body .= '<h3>' . ($group === 'month' ? 'Par mois' : 'Par jour') . '</h3>'
-                       . mf_dl_table([$group === 'month' ? 'Mois' : 'Jour', 'Installations'], array_map(null, array_keys($rows), array_values($rows)));
-                if (!empty($f['countries'])) {   // tableau dépliable, cumul non filtré par days
-                    $cc = $f['countries'];
-                    arsort($cc);
-                    $ct = array_sum($cc);
-                    $r = [];
-                    foreach ($cc as $code => $n) {
-                        if (!$n) continue;
-                        $name = class_exists('Locale') ? Locale::getDisplayRegion('-' . $code, 'fr') : $code;
-                        $r[] = [$name ?: $code, (int) $n, number_format_i18n($n * 100 / $ct, 1) . ' %'];
-                    }
-                    $body .= '<details><summary>Installations par pays (' . count($r) . ' pays)</summary>' . mf_dl_table(['Pays', 'Installations', 'Part'], $r)
-                           . '<p class="mf-note">Cumul depuis la publication, non filtré par période.</p></details>';
-                }
-            }
-            $out .= mf_dl_card('Flathub', mf_dl_meta($f['t'], $admin), $body);
-        }
-    }
+		// ---- Flathub (installations par jour et par pays) ----
+		if ( in_array( 'flathub', $src, true ) ) {
+			$f = mf_dl_flathub();
+			if ( null === $f ) {
+				$out .= mf_dl_card( 'Flathub', '', '<p class="mf-note">Données Flathub indisponibles pour le moment.</p>' );
+			} else {
+				$rows = array();
+				foreach ( $f['days'] as $d => $n ) {
+					if ( $min && $d < $min ) {
+						continue;
+					}
+					$k          = 'month' === $group ? substr( $d, 0, 7 ) : $d;
+					$rows[ $k ] = ( $rows[ $k ] ?? 0 ) + $n;
+				}
+				krsort( $rows );
+				$plat['Linux']['Flathub'] = $min ? array_sum( $rows ) : $f['total'];
+				$body                     = mf_dl_kpis( array( array( $min ? array_sum( $rows ) : $f['total'], 'installations' . $per ), array( array_sum( array_slice( $f['days'], -7 ) ), '7 derniers jours' ) ) )
+					. mf_dl_spark( $f['days'], array_key_last( $f['days'] ) );
+				if ( 'none' !== $group ) {
+					$body .= '<h3>' . ( 'month' === $group ? 'Par mois' : 'Par jour' ) . '</h3>'
+						. mf_dl_table( array( 'month' === $group ? 'Mois' : 'Jour', 'Installations' ), array_map( null, array_keys( $rows ), array_values( $rows ) ) );
+					if ( ! empty( $f['countries'] ) ) {   // tableau dépliable, cumul non filtré par days
+						$cc = $f['countries'];
+						arsort( $cc );
+						$ct = array_sum( $cc );
+						$r  = array();
+						foreach ( $cc as $code => $n ) {
+							if ( ! $n ) {
+								continue;
+							}
+							$name = class_exists( 'Locale' ) ? Locale::getDisplayRegion( '-' . $code, 'fr' ) : $code;
+							$r[]  = array( $name ? $name : $code, (int) $n, number_format_i18n( $n * 100 / $ct, 1 ) . ' %' );
+						}
+						$body .= '<details><summary>Installations par pays (' . count( $r ) . ' pays)</summary>' . mf_dl_table( array( 'Pays', 'Installations', 'Part' ), $r )
+							. '<p class="mf-note">Cumul depuis la publication, non filtré par période.</p></details>';
+					}
+				}
+				$out .= mf_dl_card( 'Flathub', mf_dl_meta( $f['t'], $admin ), $body );
+			}
+		}
 
-    // ---- Microsoft Store (acquisitions par jour) ----
-    if (in_array('store', $src, true)) {
-        $m = mf_dl_msstore();
-        if ($m === 'config') {
-            if ($admin) $out .= mf_dl_card('Microsoft Store', '', '<p class="mf-note">Non configuré : définir MF_MS_TENANT, MF_MS_CLIENT_ID et MF_MS_SECRET dans wp-config.php (application Microsoft Entra liée à l’Espace partenaires, rôle Responsable).</p>');
-        } elseif ($m === null) {
-            $out .= mf_dl_card('Microsoft Store', '', '<p class="mf-note">Données Microsoft Store indisponibles pour le moment.'
-                . ($admin && !empty($GLOBALS['mf_dl_ms_err']) ? '<br>Détail (admin) : ' . esc_html($GLOBALS['mf_dl_ms_err']) : '') . '</p>');
-        } else {
-            $rows = [];
-            foreach ($m['days'] as $d => $n) {
-                if ($min && $d < $min) continue;
-                $k = $group === 'month' ? substr($d, 0, 7) : $d;
-                $rows[$k] = ($rows[$k] ?? 0) + $n;
-            }
-            krsort($rows);
-            $plat['Windows']['Microsoft Store'] = array_sum($rows);
-            $body = mf_dl_kpis([[array_sum($rows), 'acquisitions' . ($per ?: ' sur 12 mois')], [array_sum(array_slice($m['days'], -7)), '7 derniers jours']]);
-            if ($m['days']) $body .= mf_dl_spark($m['days'], array_key_last($m['days']));
-            if ($group !== 'none') {
-                $body .= '<h3>' . ($group === 'month' ? 'Par mois' : 'Par jour') . '</h3>'
-                       . mf_dl_table([$group === 'month' ? 'Mois' : 'Jour', 'Acquisitions'], array_map(null, array_keys($rows), array_values($rows)));
-            }
-            $out .= mf_dl_card('Microsoft Store', mf_dl_meta($m['t'], $admin), $body);
-        }
-    }
+		// ---- Microsoft Store (acquisitions par jour) ----
+		if ( in_array( 'store', $src, true ) ) {
+			$m = mf_dl_msstore();
+			if ( 'config' === $m ) {
+				if ( $admin ) {
+					$out .= mf_dl_card( 'Microsoft Store', '', '<p class="mf-note">Non configuré : définir MF_MS_TENANT, MF_MS_CLIENT_ID et MF_MS_SECRET dans wp-config.php (application Microsoft Entra liée à l’Espace partenaires, rôle Responsable).</p>' );
+				}
+			} elseif ( null === $m ) {
+				$out .= mf_dl_card(
+					'Microsoft Store',
+					'',
+					'<p class="mf-note">Données Microsoft Store indisponibles pour le moment.'
+					. ( $admin && ! empty( $GLOBALS['mf_dl_ms_err'] ) ? '<br>Détail (admin) : ' . esc_html( $GLOBALS['mf_dl_ms_err'] ) : '' ) . '</p>'
+				);
+			} else {
+				$rows = array();
+				foreach ( $m['days'] as $d => $n ) {
+					if ( $min && $d < $min ) {
+						continue;
+					}
+					$k          = 'month' === $group ? substr( $d, 0, 7 ) : $d;
+					$rows[ $k ] = ( $rows[ $k ] ?? 0 ) + $n;
+				}
+				krsort( $rows );
+				$plat['Windows']['Microsoft Store'] = array_sum( $rows );
+				$body                               = mf_dl_kpis( array( array( array_sum( $rows ), 'acquisitions' . ( $per ? $per : ' sur 12 mois' ) ), array( array_sum( array_slice( $m['days'], -7 ) ), '7 derniers jours' ) ) );
+				if ( $m['days'] ) {
+					$body .= mf_dl_spark( $m['days'], array_key_last( $m['days'] ) );
+				}
+				if ( 'none' !== $group ) {
+					$body .= '<h3>' . ( 'month' === $group ? 'Par mois' : 'Par jour' ) . '</h3>'
+						. mf_dl_table( array( 'month' === $group ? 'Mois' : 'Jour', 'Acquisitions' ), array_map( null, array_keys( $rows ), array_values( $rows ) ) );
+				}
+				$out .= mf_dl_card( 'Microsoft Store', mf_dl_meta( $m['t'], $admin ), $body );
+			}
+		}
 
-    // ---- Répartition Windows / Linux (ordres de grandeur) ----
-    if ($a['overview'] && $group !== 'none') {
-        $all = array_sum(array_map('array_sum', $plat));
-        if ($all > 0) {
-            $r = [];
-            foreach ($plat as $os => $chan) {
-                if (!$chan) continue;
-                $det = [];
-                foreach ($chan as $name => $n) $det[] = $name . ' ' . number_format_i18n($n);
-                $r[] = [$os, implode(' · ', $det), array_sum($chan), number_format_i18n(array_sum($chan) * 100 / $all, 1) . ' %'];
-            }
-            $out .= mf_dl_card('Répartition Windows / Linux', '', mf_dl_table(['Plateforme', 'Détail par canal', 'Total', 'Part'], $r, null, 2)
-                . '<p class="mf-note">Ordres de grandeur : les canaux n’ont ni la même mesure ni la même période (journaux du site, cumul GitHub, installations Flathub, acquisitions Microsoft Store).</p>');
-        }
-    }
-    return mf_dl_css() . '<div class="mf-dl">' . $out . '</div>';
-});
+		// ---- Répartition Windows / Linux (ordres de grandeur) ----
+		if ( $a['overview'] && 'none' !== $group ) {
+			$all = array_sum( array_map( 'array_sum', $plat ) );
+			if ( $all > 0 ) {
+				$r = array();
+				foreach ( $plat as $os => $chan ) {
+					if ( ! $chan ) {
+						continue;
+					}
+					$det = array();
+					foreach ( $chan as $name => $n ) {
+						$det[] = $name . ' ' . number_format_i18n( $n );
+					}
+					$r[] = array( $os, implode( ' · ', $det ), array_sum( $chan ), number_format_i18n( array_sum( $chan ) * 100 / $all, 1 ) . ' %' );
+				}
+				$out .= mf_dl_card(
+					'Répartition Windows / Linux',
+					'',
+					mf_dl_table( array( 'Plateforme', 'Détail par canal', 'Total', 'Part' ), $r, null, 2 )
+					. '<p class="mf-note">Ordres de grandeur : les canaux n’ont ni la même mesure ni la même période (journaux du site, cumul GitHub, installations Flathub, acquisitions Microsoft Store).</p>'
+				);
+			}
+		}
+		return mf_dl_css() . '<div class="mf-dl">' . $out . '</div>';
+	}
+);
