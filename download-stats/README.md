@@ -19,6 +19,7 @@ I wanted one page that answers "is anyone downloading it, and where from?" witho
 - **Site**: reads the Apache logs (format `combined`, `.gz` accepted) and counts successful downloads of the files under `MF_DL_PATH`. Robots are dropped (user-agent), and a visitor counts once per file and day. IP addresses are used only to remove duplicates: they are neither stored nor displayed.
 - **GitHub**: reads the download counters of the installable packages (`.exe`, `.zip`, `.deb`, `AppImage`) by version. GitHub only provides cumulative counters, so the snippet stores one reading per day and shows the difference between two readings as "new downloads".
 - **Flathub**: installations per day and per country.
+- **GitHub repository** (same `MF_DL_GITHUB` setting): forks and stars with their change over 30 days, from the public API. With an optional token, also the **clones** (administrators only): clones and unique cloners per day over the last 7 days, trend, daily table. Clones are mostly developers and continuous integration, not downloads, and GitHub keeps only 14 days of them, so the snippet stores one reading per day.
 - **Microsoft Store**: acquisitions per day over the last 12 months (Partner Center analytics API).
 - **Overview**: last 7 days per channel against the 7 days before, and a rough Windows / Linux split.
 - **Administrators only**: where the downloads come from (referring domains, top 15), a **Refresh** button, a **CSV export**, an on-demand **e-mail summary**, and a warning when the Microsoft secret is about to expire.
@@ -100,12 +101,18 @@ Then fill the settings, create a page with the shortcode and open it while logge
 - Optional: the PHP `intl` extension, to show country names instead of codes.
 - WP-Cron (or a real cron job calling it) for the e-mail and the daily GitHub reading.
 
+Clones need a GitHub token with **write access to the repository** (GitHub only gives traffic data to people who can push). Define it in `wp-config.php`, **never in the snippet**; without it, forks and stars still work and the clones are simply not recorded:
+
+```php
+define('MF_GH_TOKEN', 'github_pat_...'); // optional: repository traffic (clones)
+```
+
 ## Uninstalling
 
 Deactivate or delete the snippet or plugin, then clean up what it left:
 
 - the scheduled events: `wp_clear_scheduled_hook('mf_dl_collect');` and `wp_clear_scheduled_hook('mf_dl_digest');`
-- the GitHub history, if you do not want to keep it: `delete_option('mf_dl_github_hist');` (it cannot be rebuilt: GitHub only gives cumulative counters)
+- the GitHub history, if you do not want to keep it: `delete_option('mf_dl_github_hist');` (it cannot be rebuilt: GitHub only gives cumulative counters), and the forks, stars and clones history: `delete_option('mf_dl_repo_hist');` and `delete_option('mf_dl_clones');`
 - the caches expire by themselves after an hour.
 
 ## License

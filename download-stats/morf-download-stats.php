@@ -2,8 +2,8 @@
 /**
  * Plugin Name: morf Download Stats
  * Plugin URI:  https://github.com/morfredus/morf-wordpress-snippets/tree/main/download-stats
- * Description: Shortcode [mf_dl_stats] : statistiques de téléchargement d'un logiciel (journaux du site, GitHub, Flathub, Microsoft Store), résumé hebdomadaire par e-mail, export CSV.
- * Version:     1.0.0
+ * Description: Shortcode [mf_dl_stats] : statistiques de téléchargement d'un logiciel (journaux du site, GitHub, Flathub, Microsoft Store), forks, étoiles et clones du dépôt GitHub, résumé hebdomadaire par e-mail, export CSV.
+ * Version:     1.1.0
  * Author:      morfredus
  * Author URI:  https://morfredus.fr
  * License:     GPL-3.0-only
@@ -32,6 +32,7 @@ defined( 'MF_DL_EXT' ) || define( 'MF_DL_EXT', 'exe' );                         
 defined( 'MF_DL_GITHUB' ) || define( 'MF_DL_GITHUB', '' );                           // dépôt GitHub « propriétaire/nom »
 defined( 'MF_DL_FLATHUB' ) || define( 'MF_DL_FLATHUB', '' );                          // identifiant de l'application sur Flathub (par exemple 'org.exemple.MonLogiciel')
 defined( 'MF_DL_STORE' ) || define( 'MF_DL_STORE', '' );                            // identifiant Microsoft Store (+ MF_MS_TENANT, MF_MS_CLIENT_ID, MF_MS_SECRET dans wp-config.php)
+// Facultatif : MF_GH_TOKEN (à définir dans wp-config.php, jamais ici) = jeton GitHub avec droit d'écriture sur le dépôt, nécessaire pour relever les clones (forks et étoiles n'ont pas besoin de jeton).
 defined( 'MF_DL_PAGE' ) || define( 'MF_DL_PAGE', '' );                             // page qui porte le shortcode (lien du résumé e-mail), par exemple '/stats-telechargements/'
 
 // Domaine du site (sert à repérer les référents internes et à nommer la carte du site).
@@ -160,6 +161,103 @@ function mf_dl_github() {
 	ksort( $hist );
 	update_option( 'mf_dl_github_hist', array_slice( $hist, -400, null, true ), false );   // 400 jours max
 	return $c;
+}
+
+// ---- Dépôt GitHub : forks, étoiles et clones (communauté, pas des téléchargements) ----
+// Forks et étoiles : API publique, un relevé par jour dans l'option mf_dl_repo_hist.
+// Clones : GitHub n'en garde que 14 jours et exige un jeton avec droit d'écriture (MF_GH_TOKEN dans wp-config.php) ;
+// chaque collecte fusionne les jours reçus dans l'option mf_dl_clones [date => [clones, visiteurs uniques]].
+function mf_dl_repo() {
+	if ( MF_DL_GITHUB === '' ) {
+		return null;
+	}
+	$c = get_transient( 'mf_dl_repo' );
+	if ( false !== $c ) {
+		return $c;
+	}
+	$h     = array(
+		'User-Agent' => mf_dl_host(),
+		'Accept'     => 'application/vnd.github+json',
+	);
+	$token = defined( 'MF_GH_TOKEN' ) && '' !== MF_GH_TOKEN;
+	if ( $token ) {
+		$h['Authorization'] = 'Bearer ' . MF_GH_TOKEN;
+	}
+	$res = wp_remote_get(
+		'https://api.github.com/repos/' . MF_DL_GITHUB,
+		array(
+			'timeout' => 15,
+			'headers' => $h,
+		)
+	);
+	if ( is_wp_error( $res ) || wp_remote_retrieve_response_code( $res ) !== 200 ) {
+		return null;
+	}
+	$j = json_decode( wp_remote_retrieve_body( $res ), true );
+	if ( ! isset( $j['forks_count'] ) ) {
+		return null;
+	}
+	$hist                       = get_option( 'mf_dl_repo_hist', array() );
+	$hist[ wp_date( 'Y-m-d' ) ] = array(
+		'forks' => (int) $j['forks_count'],
+		'stars' => (int) ( $j['stargazers_count'] ?? 0 ),
+	);
+	ksort( $hist );
+	$hist = array_slice( $hist, -400, null, true );
+	update_option( 'mf_dl_repo_hist', $hist, false );
+	$clones = get_option( 'mf_dl_clones', array() );
+	$err    = '';
+	if ( $token ) {
+		$r2 = wp_remote_get(
+			'https://api.github.com/repos/' . MF_DL_GITHUB . '/traffic/clones',
+			array(
+				'timeout' => 15,
+				'headers' => $h,
+			)
+		);
+		if ( ! is_wp_error( $r2 ) && wp_remote_retrieve_response_code( $r2 ) === 200 ) {
+			foreach ( json_decode( wp_remote_retrieve_body( $r2 ), true )['clones'] ?? array() as $row ) {
+				$clones[ substr( $row['timestamp'], 0, 10 ) ] = array( (int) $row['count'], (int) $row['uniques'] );   // le relevé le plus récent d'un jour l'emporte (jour en cours incomplet)
+			}
+			ksort( $clones );
+			$clones = array_slice( $clones, -400, null, true );
+			update_option( 'mf_dl_clones', $clones, false );
+		} else {
+			$err = is_wp_error( $r2 ) ? $r2->get_error_message() : 'HTTP ' . wp_remote_retrieve_response_code( $r2 ) . ' (le jeton doit avoir le droit d’écriture sur le dépôt)';
+		}
+	}
+	$c = array(
+		't'      => time(),
+		'forks'  => (int) $j['forks_count'],
+		'stars'  => (int) ( $j['stargazers_count'] ?? 0 ),
+		'hist'   => $hist,
+		'clones' => $clones,
+		'token'  => $token,
+		'err'    => $err,
+	);
+	set_transient( 'mf_dl_repo', $c, HOUR_IN_SECONDS );
+	return $c;
+}
+
+// Variation d'un compteur (forks ou étoiles) sur les $days derniers jours : null tant qu'un seul relevé existe dans la période.
+function mf_dl_repo_diff( $hist, $key, $days ) {
+	$min = gmdate( 'Y-m-d', strtotime( '-' . $days . ' days' ) );
+	foreach ( $hist as $d => $v ) {
+		if ( $d >= $min ) {
+			return array_key_last( $hist ) === $d ? null : (int) end( $hist )[ $key ] - (int) $v[ $key ];
+		}
+	}
+	return null;
+}
+
+// Série [date => n] d'un indice des clones (0 = clones, 1 = visiteurs uniques).
+function mf_dl_clones_ser( $clones, $i ) {
+	return array_map(
+		function ( $v ) use ( $i ) {
+			return $v[ $i ];
+		},
+		$clones
+	);
 }
 
 // Nouveaux téléchargements GitHub = écart entre deux relevés consécutifs (attribué à la date du relevé le plus récent).
@@ -425,6 +523,21 @@ function mf_dl_digest_html() {
 		}
 		$h .= '</tr></table>' . ( count( get_option( 'mf_dl_github_hist', array() ) ) < 2 ? '<p style="font-size:12px;color:#888">Les nouveaux téléchargements GitHub seront disponibles dès le prochain relevé.</p>' : '' );
 	}
+	if ( $rp = mf_dl_repo() ) {   // forks, étoiles et clones : communauté, pas des téléchargements
+		$line = array();
+		foreach ( array(
+			'forks' => 'forks',
+			'stars' => 'étoiles',
+		) as $k => $lab ) {
+			$dd     = mf_dl_repo_diff( $rp['hist'], $k, 7 );
+			$line[] = (int) $rp[ $k ] . ' ' . $lab . ( $dd ? ' (' . sprintf( '%+d', $dd ) . ' sur 7 j)' : '' );
+		}
+		if ( $rp['clones'] ) {
+			$end    = array_key_last( $rp['clones'] );
+			$line[] = mf_dl_window( mf_dl_clones_ser( $rp['clones'], 0 ), $end, 7 ) . ' clones sur 7 j (' . mf_dl_window( mf_dl_clones_ser( $rp['clones'], 1 ), $end, 7 ) . ' uniques par jour, cumulés)';
+		}
+		$h .= '<p style="font-size:13px;color:#555;margin:16px 0 0">Dépôt GitHub : ' . esc_html( implode( ' · ', $line ) ) . '</p>';
+	}
 	$w = array();
 	if ( MF_DL_STORE !== '' && defined( 'MF_MS_SECRET' ) && mf_dl_msstore() === null ) {
 		$w[] = 'Microsoft Store indisponible (' . ( $GLOBALS['mf_dl_ms_err'] ?? 'erreur inconnue' ) . ')';
@@ -458,12 +571,14 @@ add_action(
 	function () {
 		delete_transient( 'mf_dl_gh' );
 		mf_dl_github();
+		delete_transient( 'mf_dl_repo' );
+		mf_dl_repo();
 	}
 );
 add_action(
 	'mf_dl_digest',
 	function () {
-		foreach ( array( 'mf_dl_site2', 'mf_dl_gh', 'mf_dl_fh', 'mf_dl_ms' ) as $k ) {
+		foreach ( array( 'mf_dl_site2', 'mf_dl_gh', 'mf_dl_repo', 'mf_dl_fh', 'mf_dl_ms' ) as $k ) {
 			delete_transient( $k );
 		}
 		wp_mail( get_option( 'admin_email' ), 'Téléchargements ' . MF_DL_NAME . ' : résumé de la semaine', mf_dl_digest_html(), array( 'Content-Type: text/html; charset=UTF-8' ) );
@@ -518,6 +633,16 @@ add_action(
 		if ( is_array( $m ) ) {
 			foreach ( $m['days'] as $d => $n ) {
 				$put( array( 'microsoft-store', $d, 'acquisitions', $n ) );
+			}
+		}
+		if ( $rp = mf_dl_repo() ) {
+			foreach ( $rp['hist'] as $d => $v ) {
+				$put( array( 'github-depot', $d, 'forks', $v['forks'] ) );
+				$put( array( 'github-depot', $d, 'etoiles', $v['stars'] ) );
+			}
+			foreach ( $rp['clones'] as $d => $v ) {
+				$put( array( 'github-depot', $d, 'clones', $v[0] ) );
+				$put( array( 'github-depot', $d, 'clones-uniques', $v[1] ) );
 			}
 		}
 		exit;
@@ -654,7 +779,7 @@ add_shortcode(
 			return '';   // sinon admin seulement
 		}
 		if ( $admin && isset( $_GET['mf_refresh'] ) ) {   // bouton « Actualiser » : vide le cache (admin seulement, sans danger)
-			foreach ( array( 'mf_dl_site2', 'mf_dl_gh', 'mf_dl_fh', 'mf_dl_ms' ) as $k ) {
+			foreach ( array( 'mf_dl_site2', 'mf_dl_gh', 'mf_dl_repo', 'mf_dl_fh', 'mf_dl_ms' ) as $k ) {
 				delete_transient( $k );
 			}
 		}
@@ -874,6 +999,49 @@ add_shortcode(
 				$body .= '<p class="mf-note">Paquets installables uniquement (sans sommes de contrôle, signatures ni fichiers de synchronisation).</p>';
 				$out  .= mf_dl_card( 'GitHub', mf_dl_meta( $g['t'], $admin ), $body );
 			}
+		}
+
+		// ---- Dépôt GitHub (forks, étoiles, clones) ----
+		$rp = in_array( 'github', $src, true ) ? mf_dl_repo() : null;
+		if ( in_array( 'github', $src, true ) && ! $rp && $admin ) {
+			$out .= mf_dl_card( 'Dépôt GitHub', '', '<p class="mf-note">Forks, étoiles et clones indisponibles pour le moment (API GitHub).</p>' );
+		}
+		if ( $rp ) {
+			$k = array();
+			foreach ( array(
+				'forks' => 'forks',
+				'stars' => 'étoiles',
+			) as $key => $lab ) {
+				$dd  = mf_dl_repo_diff( $rp['hist'], $key, 30 );
+				$k[] = array( $rp[ $key ], $lab, null === $dd ? null : sprintf( '%+d sur 30 j', $dd ) );
+			}
+			$body = '';
+			if ( $admin && $rp['clones'] ) {   // les clones ne sont jamais montrés dans la version publique
+				$end  = array_key_last( $rp['clones'] );
+				$cl   = mf_dl_clones_ser( $rp['clones'], 0 );
+				$un   = mf_dl_clones_ser( $rp['clones'], 1 );
+				$last = mf_dl_window( $cl, $end, 7 );
+				$prev = mf_dl_window( $cl, gmdate( 'Y-m-d', strtotime( $end . ' -7 day' ) ), 7 );
+				$k[]  = array( $last, 'clones · 7 jours (au ' . wp_date( 'd/m', strtotime( $end ) ) . ')', count( $cl ) >= 14 ? mf_dl_trend_txt( $last, $prev ) : null );
+				$k[]  = array( mf_dl_window( $un, $end, 7 ), 'visiteurs uniques par jour · 7 jours', 'somme des jours' );
+				$body = mf_dl_kpis( $k ) . mf_dl_spark( $cl, $end );
+				if ( 'none' !== $group ) {
+					$r = array();
+					foreach ( array_reverse( $rp['clones'], true ) as $d => $v ) {
+						$r[] = array( $d, $v[0], $v[1] );
+					}
+					$body .= '<details><summary>Clones par jour (' . count( $r ) . ' jours)</summary>' . mf_dl_table( array( 'Jour', 'Clones', 'Uniques' ), $r ) . '</details>';
+				}
+			} else {
+				$body = mf_dl_kpis( $k );
+			}
+			if ( $admin && ! $rp['token'] ) {
+				$body .= '<p class="mf-note">Clones non relevés : définir MF_GH_TOKEN dans wp-config.php (jeton GitHub avec droit d’écriture sur le dépôt).</p>';
+			} elseif ( $admin && '' !== $rp['err'] ) {
+				$body .= '<p class="mf-note">Clones indisponibles : ' . esc_html( $rp['err'] ) . '</p>';
+			}
+			$body .= '<p class="mf-note">Forks et étoiles : API publique de GitHub. Les clones viennent surtout de développeurs et d’intégration continue : ce ne sont pas des téléchargements. GitHub ne garde que 14 jours de clones, d’où le relevé quotidien.</p>';
+			$out  .= mf_dl_card( 'Dépôt GitHub', mf_dl_meta( $rp['t'], $admin ), $body );
 		}
 
 		// ---- Flathub (installations par jour et par pays) ----

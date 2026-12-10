@@ -19,6 +19,7 @@ Je voulais une seule page qui répond à « est-ce que quelqu'un le télécharge
 - **Site** : lit les journaux Apache (format `combined`, `.gz` accepté) et compte les téléchargements réussis des fichiers situés sous `MF_DL_PATH`. Les robots sont écartés (user-agent) et un visiteur compte une fois par fichier et par jour. Les adresses IP ne servent qu'à retirer les doublons : elles ne sont ni stockées ni affichées.
 - **GitHub** : lit les compteurs de téléchargement des paquets installables (`.exe`, `.zip`, `.deb`, `AppImage`) par version. GitHub ne donne que des compteurs cumulés : le snippet garde un relevé par jour et affiche l'écart entre deux relevés comme « nouveaux téléchargements ».
 - **Flathub** : installations par jour et par pays.
+- **Dépôt GitHub** (même réglage `MF_DL_GITHUB`) : forks et étoiles avec leur variation sur 30 jours, via l'API publique. Avec un jeton facultatif, aussi les **clones** (administrateurs uniquement) : clones et visiteurs uniques par jour sur les 7 derniers jours, tendance, tableau par jour. Les clones viennent surtout de développeurs et d'intégration continue, ce ne sont pas des téléchargements, et GitHub n'en garde que 14 jours : le snippet en relève donc un par jour.
 - **Microsoft Store** : acquisitions par jour sur les 12 derniers mois (API d'analyse de l'Espace partenaires).
 - **Vue d'ensemble** : 7 derniers jours par canal comparés aux 7 jours précédents, et une répartition Windows / Linux approximative.
 - **Administrateurs uniquement** : l'origine des téléchargements (domaines référents, 15 premiers), un bouton **Actualiser**, un **export CSV**, un **résumé par e-mail** à la demande, et une alerte quand le secret Microsoft va expirer.
@@ -100,12 +101,19 @@ Renseignez ensuite les réglages, créez une page avec le shortcode et ouvrez-la
 - Facultatif : l'extension PHP `intl`, pour afficher les noms de pays au lieu des codes.
 - WP-Cron (ou une vraie tâche cron qui l'appelle) pour l'e-mail et le relevé GitHub quotidien.
 
+Les clones demandent un jeton GitHub avec **droit d'écriture sur le dépôt** (GitHub ne donne le trafic qu'à ceux qui peuvent pousser). Définissez-le dans `wp-config.php`, **jamais dans le snippet** ; sans lui, forks et étoiles fonctionnent et les clones ne sont simplement pas relevés :
+
+```php
+define('MF_GH_TOKEN', 'github_pat_...'); // facultatif : trafic du dépôt (clones)
+```
+
 ## Désinstallation
 
 Désactivez ou supprimez le snippet ou l'extension, puis nettoyez ce qu'il laisse :
 
 - les tâches planifiées : `wp_clear_scheduled_hook('mf_dl_collect');` et `wp_clear_scheduled_hook('mf_dl_digest');`
 - l'historique GitHub, si vous ne voulez pas le garder : `delete_option('mf_dl_github_hist');` (il ne se reconstruit pas : GitHub ne donne que des compteurs cumulés)
+- l'historique des forks, étoiles et clones : `delete_option('mf_dl_repo_hist');` et `delete_option('mf_dl_clones');`
 - les caches expirent d'eux-mêmes au bout d'une heure.
 
 ## Licence
