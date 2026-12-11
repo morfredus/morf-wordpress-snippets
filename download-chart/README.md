@@ -32,6 +32,7 @@
 | `url` | Page opened when the chart is clicked, relative to the site. Empty = not clickable | `MF_DL_PUBLIC_PAGE` (empty) |
 | `exclude` | Comma-separated words: versions whose name contains one are hidden, and so are site files that contain one. Example: `beta,rc,dev` to keep stable versions only | empty (everything shown) |
 | `title` | Title of the block | translated default |
+| `note` | Optional extra line shown last in the footer, for example a statement about how the figures are collected | empty |
 
 To set the link once for the whole site, define it before the snippet, for example in `wp-config.php`:
 
@@ -42,7 +43,7 @@ define('MF_DL_PUBLIC_PAGE', '/download-stats/');
 ## Notes
 
 - **The chart needs [download-stats](../download-stats)** to be active and configured, with at least `MF_DL_GITHUB`: the bars come from the GitHub releases. Without it, the shortcode shows nothing. The country donut needs `MF_DL_FLATHUB`; the platform donut adds the site logs and the Microsoft Store when they are configured.
-- Cumulative figures since release: the numbers are low estimates, because third-party platforms are not counted. The footer of the block says so.
+- Cumulative figures since release: the numbers are low estimates, because third-party platforms are not counted. The footer of the block says so, one sentence per line, and its first sentence follows `exclude`: "stable versions" when no pre-release is shown, "all versions (betas and release candidates included)" when nothing is excluded, "selected versions" otherwise.
 - The colours of the bars and the donuts are fixed in the code (`#4e79a7` and a palette of 8). Change them there.
 - The donuts keep 8 entries at most: the 7 largest, then "Other".
 

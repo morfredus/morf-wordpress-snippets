@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-11 - download-chart 1.0.2
+
+- `download-chart` 1.0.2: the footer now follows `exclude` ("stable versions" when no pre-release is shown, "selected versions" for a partial exclusion, "all versions" otherwise) and puts one sentence per line. New optional `note` parameter: an extra line shown last in the footer.
+
 ## 2026-12-10 - download-stats 1.1.0
 
 - `download-stats` 1.1.0: new "GitHub repository" card with forks and stars (public API, change over 30 days), plus clones and unique cloners per day when `MF_GH_TOKEN` is defined (administrators only; GitHub keeps 14 days, so one reading per day is stored in `mf_dl_clones`). Forks, stars and clones are also in the e-mail summary and the CSV export. Clones are not counted as downloads.

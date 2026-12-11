@@ -3,7 +3,7 @@
  * Plugin Name: morf Download Chart
  * Plugin URI:  https://github.com/morfredus/morf-wordpress-snippets/tree/main/download-chart
  * Description: Shortcode [mf_dl_graph] : graphique public des téléchargements par version, avec anneaux par type de paquet, pays et plateforme. Nécessite morf Download Stats.
- * Version:     1.0.1
+ * Version:     1.0.2
  * Author:      morfredus
  * Author URI:  https://morfredus.fr
  * License:     GPL-3.0-only
@@ -14,7 +14,7 @@
  *
  * Dépend de « morf Download Stats » (download-stats), qui fournit les données : sans lui, le shortcode n'affiche rien.
  *
- * Shortcode : [mf_dl_graph] ou [mf_dl_graph lang="en" exclude="beta,rc,dev" url="/stats-telechargements/" title="..."]
+ * Shortcode : [mf_dl_graph] ou [mf_dl_graph lang="en" exclude="beta,rc,dev" url="/stats-telechargements/" title="..." note="..."]
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -39,7 +39,12 @@ function mf_gr_t( $lang ) {
 			'zip'      => 'Portable .zip',
 			'deb'      => 'Paquet .deb',
 			'AppImage' => 'AppImage',
-			'foot'     => 'Cumul depuis la publication, toutes versions (bêtas et candidates comprises). Données au %s. Les canaux ne mesurent pas la même chose : ordres de grandeur. Estimation basse : les plateformes tierces ne sont pas comptées.',
+			'sc_all'    => 'Cumul depuis la publication, toutes versions (bêtas et candidates comprises).',
+			'sc_stable' => 'Cumul depuis la publication, versions stables.',
+			'sc_sel'    => 'Cumul depuis la publication, versions sélectionnées.',
+			'asof'      => 'Données au %s.',
+			'orders'    => 'Les canaux ne mesurent pas la même chose : ordres de grandeur.',
+			'low'       => 'Estimation basse : les plateformes tierces ne sont pas comptées.',
 		),
 		'en' => array(
 			'title'    => 'Downloads by version',
@@ -52,7 +57,12 @@ function mf_gr_t( $lang ) {
 			'zip'      => 'Portable (.zip)',
 			'deb'      => '.deb package',
 			'AppImage' => 'AppImage',
-			'foot'     => 'Cumulative since release, all versions (betas and release candidates included). Data as of %s. Channels do not measure the same thing: orders of magnitude. Low estimate: third-party platforms are not counted.',
+			'sc_all'    => 'Cumulative since release, all versions (betas and release candidates included).',
+			'sc_stable' => 'Cumulative since release, stable versions.',
+			'sc_sel'    => 'Cumulative since release, selected versions.',
+			'asof'      => 'Data as of %s.',
+			'orders'    => 'Channels do not measure the same thing: orders of magnitude.',
+			'low'       => 'Low estimate: third-party platforms are not counted.',
 		),
 	);
 	return $t[ $lang ] ?? $t['fr'];
@@ -107,6 +117,7 @@ add_shortcode(
 				'exclude' => '',
 				'title'   => '',
 				'lang'    => 'fr',
+				'note'    => '',
 			),
 			$atts
 		);
@@ -148,6 +159,15 @@ add_shortcode(
 				return version_compare( ltrim( $x, 'v' ), ltrim( $y, 'v' ) );
 			}
 		);
+
+		// Portée annoncée en pied : versions stables si aucune préversion (tag avec « - ») n'est affichée, toutes si rien n'est exclu, sinon « sélectionnées ».
+		$pre   = array_filter(
+			array_keys( $ver ),
+			function ( $t ) {
+				return false !== strpos( $t, '-' );
+			}
+		);
+		$scope = ! $pre ? $tr['sc_stable'] : ( $ex ? $tr['sc_sel'] : $tr['sc_all'] );
 
 		// Barres : échelle arrondie, 4 graduations, étiquettes de version espacées si elles sont nombreuses.
 		$n   = count( $ver );
@@ -230,7 +250,8 @@ a.mf-gr:hover{box-shadow:0 4px 18px rgba(0,0,0,.12)}
 		. mf_gr_donut( $tr['pkg'], $pk, $lang, $tr['other'] )
 		. mf_gr_donut( $tr['ctry'], $countries, $lang, $tr['other'] )
 		. mf_gr_donut( $tr['plat'], $plat, $lang, $tr['other'] )
-		. '</div><p class="mf-gr-foot">' . esc_html( sprintf( $tr['foot'], 'en' === $lang ? gmdate( 'M j, Y', $g['t'] ) : wp_date( 'd/m/Y', $g['t'] ) ) ) . '</p>'
+		. '</div><p class="mf-gr-foot">' . esc_html( $scope . ' ' . sprintf( $tr['asof'], 'en' === $lang ? gmdate( 'M j, Y', $g['t'] ) : wp_date( 'd/m/Y', $g['t'] ) ) ) . '<br>' . esc_html( $tr['orders'] ) . '<br>' . esc_html( $tr['low'] ) . '</p>'
+		. ( '' !== $a['note'] ? '<p class="mf-gr-foot">' . esc_html( $a['note'] ) . '</p>' : '' )
 		. '</' . $tag . '>';
 		return $out;
 	}

@@ -101,7 +101,7 @@ Renseignez ensuite les réglages, créez une page avec le shortcode et ouvrez-la
 - Facultatif : l'extension PHP `intl`, pour afficher les noms de pays au lieu des codes.
 - WP-Cron (ou une vraie tâche cron qui l'appelle) pour l'e-mail et le relevé GitHub quotidien.
 
-Les clones demandent un jeton GitHub avec **droit d'écriture sur le dépôt** (GitHub ne donne le trafic qu'à ceux qui peuvent pousser). Définissez-le dans `wp-config.php`, **jamais dans le snippet** ; sans lui, forks et étoiles fonctionnent et les clones ne sont simplement pas relevés :
+Les clones demandent un jeton GitHub (GitHub ne donne le trafic d'un dépôt qu'à ceux qui y ont accès). Créez un jeton **fine-grained** limité à ce dépôt, avec la permission **Administration : Read-only** (Metadata s'ajoute d'office) ; un jeton classique de portée `repo` marche aussi, mais il est bien plus large. Définissez-le dans `wp-config.php`, **jamais dans le snippet** ; sans lui, forks et étoiles fonctionnent et les clones ne sont simplement pas relevés :
 
 ```php
 define('MF_GH_TOKEN', 'github_pat_...'); // facultatif : trafic du dépôt (clones)

@@ -32,7 +32,7 @@ defined( 'MF_DL_EXT' ) || define( 'MF_DL_EXT', 'exe' );                         
 defined( 'MF_DL_GITHUB' ) || define( 'MF_DL_GITHUB', '' );                           // dépôt GitHub « propriétaire/nom »
 defined( 'MF_DL_FLATHUB' ) || define( 'MF_DL_FLATHUB', '' );                          // identifiant de l'application sur Flathub (par exemple 'org.exemple.MonLogiciel')
 defined( 'MF_DL_STORE' ) || define( 'MF_DL_STORE', '' );                            // identifiant Microsoft Store (+ MF_MS_TENANT, MF_MS_CLIENT_ID, MF_MS_SECRET dans wp-config.php)
-// Facultatif : MF_GH_TOKEN (à définir dans wp-config.php, jamais ici) = jeton GitHub avec droit d'écriture sur le dépôt, nécessaire pour relever les clones (forks et étoiles n'ont pas besoin de jeton).
+// Facultatif : MF_GH_TOKEN (à définir dans wp-config.php, jamais ici) = jeton GitHub (fine-grained, limité au dépôt, permission Administration en lecture seule), nécessaire pour relever les clones (forks et étoiles n'ont pas besoin de jeton).
 defined( 'MF_DL_PAGE' ) || define( 'MF_DL_PAGE', '' );                             // page qui porte le shortcode (lien du résumé e-mail), par exemple '/stats-telechargements/'
 
 // Domaine du site (sert à repérer les référents internes et à nommer la carte du site).
@@ -165,7 +165,7 @@ function mf_dl_github() {
 
 // ---- Dépôt GitHub : forks, étoiles et clones (communauté, pas des téléchargements) ----
 // Forks et étoiles : API publique, un relevé par jour dans l'option mf_dl_repo_hist.
-// Clones : GitHub n'en garde que 14 jours et exige un jeton avec droit d'écriture (MF_GH_TOKEN dans wp-config.php) ;
+// Clones : GitHub n'en garde que 14 jours et exige un jeton (MF_GH_TOKEN dans wp-config.php) ;
 // chaque collecte fusionne les jours reçus dans l'option mf_dl_clones [date => [clones, visiteurs uniques]].
 function mf_dl_repo() {
 	if ( MF_DL_GITHUB === '' ) {
@@ -223,7 +223,7 @@ function mf_dl_repo() {
 			$clones = array_slice( $clones, -400, null, true );
 			update_option( 'mf_dl_clones', $clones, false );
 		} else {
-			$err = is_wp_error( $r2 ) ? $r2->get_error_message() : 'HTTP ' . wp_remote_retrieve_response_code( $r2 ) . ' (le jeton doit avoir le droit d’écriture sur le dépôt)';
+			$err = is_wp_error( $r2 ) ? $r2->get_error_message() : 'HTTP ' . wp_remote_retrieve_response_code( $r2 ) . ' (le jeton doit avoir la permission Administration en lecture seule sur le dépôt)';
 		}
 	}
 	$c = array(
@@ -1036,7 +1036,7 @@ add_shortcode(
 				$body = mf_dl_kpis( $k );
 			}
 			if ( $admin && ! $rp['token'] ) {
-				$body .= '<p class="mf-note">Clones non relevés : définir MF_GH_TOKEN dans wp-config.php (jeton GitHub avec droit d’écriture sur le dépôt).</p>';
+				$body .= '<p class="mf-note">Clones non relevés : définir MF_GH_TOKEN dans wp-config.php (jeton GitHub avec la permission Administration en lecture seule sur le dépôt).</p>';
 			} elseif ( $admin && '' !== $rp['err'] ) {
 				$body .= '<p class="mf-note">Clones indisponibles : ' . esc_html( $rp['err'] ) . '</p>';
 			}

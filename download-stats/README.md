@@ -101,7 +101,7 @@ Then fill the settings, create a page with the shortcode and open it while logge
 - Optional: the PHP `intl` extension, to show country names instead of codes.
 - WP-Cron (or a real cron job calling it) for the e-mail and the daily GitHub reading.
 
-Clones need a GitHub token with **write access to the repository** (GitHub only gives traffic data to people who can push). Define it in `wp-config.php`, **never in the snippet**; without it, forks and stars still work and the clones are simply not recorded:
+Clones need a GitHub token (GitHub only gives repository traffic to people with access to the repository). Create a **fine-grained** token limited to this repository with the **Administration: Read-only** permission (Metadata is added automatically); a classic token with the `repo` scope also works but is much broader. Define it in `wp-config.php`, **never in the snippet**; without it, forks and stars still work and the clones are simply not recorded:
 
 ```php
 define('MF_GH_TOKEN', 'github_pat_...'); // optional: repository traffic (clones)

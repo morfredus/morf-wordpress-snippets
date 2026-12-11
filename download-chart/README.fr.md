@@ -32,6 +32,7 @@ Shortcode `[mf_dl_graph]` : un graphique public des téléchargements d'un logic
 | `url` | Page ouverte au clic sur le graphique, relative au site. Vide = pas cliquable | `MF_DL_PUBLIC_PAGE` (vide) |
 | `exclude` | Mots séparés par des virgules : les versions dont le nom en contient un sont masquées, ainsi que les fichiers du site qui en contiennent un. Exemple : `beta,rc,dev` pour ne garder que les versions stables | vide (tout est affiché) |
 | `title` | Titre du bloc | titre traduit par défaut |
+| `note` | Ligne facultative affichée en dernier dans le bas du bloc, par exemple une précision sur la manière dont les chiffres sont recueillis | vide |
 
 Pour régler le lien une fois pour tout le site, définissez-le avant le snippet, par exemple dans `wp-config.php` :
 
@@ -42,7 +43,7 @@ define('MF_DL_PUBLIC_PAGE', '/stats-telechargements/');
 ## Remarques
 
 - **Le graphique a besoin de [download-stats](../download-stats)**, actif et configuré, avec au moins `MF_DL_GITHUB` : les barres viennent des releases GitHub. Sans cela, le shortcode n'affiche rien. L'anneau des pays demande `MF_DL_FLATHUB` ; l'anneau des plateformes ajoute les journaux du site et le Microsoft Store quand ils sont configurés.
-- Chiffres cumulés depuis la publication : ce sont des estimations basses, car les plateformes tierces ne sont pas comptées. Le bas du bloc le dit.
+- Chiffres cumulés depuis la publication : ce sont des estimations basses, car les plateformes tierces ne sont pas comptées. Le bas du bloc le dit, une phrase par ligne, et sa première phrase suit `exclude` : « versions stables » si aucune préversion n'est affichée, « toutes versions (bêtas et candidates comprises) » si rien n'est exclu, « versions sélectionnées » sinon.
 - Les couleurs des barres et des anneaux sont fixées dans le code (`#4e79a7` et une palette de 8). Modifiez-les là.
 - Les anneaux gardent 8 entrées au plus : les 7 plus grandes, puis « Autres ».
 
